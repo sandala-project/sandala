@@ -121,6 +121,7 @@ def node(node_id: str, entity: str, parent, depth: int, ancestors: list[str], **
         "id": node_id,
         "entity": entity,
         "parent": parent,
+        "position": 1024,
         "owner": "11111111-1111-4111-8111-111111111111",
         "group": "22222222-2222-4222-8222-222222222222",
         "perm": {

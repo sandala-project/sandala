@@ -215,6 +215,7 @@ def node(node_id: str, entity: str, now: str, deleted: bool = False, **fields):
     return {
         "id": node_id,
         "entity": entity,
+        "position": 1024,
         "parent": None,
         "owner": "11111111-1111-4111-8111-111111111111",
         "group": "22222222-2222-4222-8222-222222222222",

@@ -44,7 +44,7 @@ helpful default resolution.
 | --- | --- | --- | --- |
 | `project` | non-empty array of strings, or `"*"` | endpoint-dependent; see below | Fields to return and links to resolve. |
 | `filter` | object | `{}` | Conditions that select nodes. |
-| `sort` | object | deterministic internal order | Ordered sort paths and directions. |
+| `sort` | object | `position` ascending, with a stable internal tie-breaker | Ordered sort paths and directions. |
 | `limit` | positive integer or `null` | no limit | Maximum number of returned nodes. |
 | `offset` | non-negative integer | `0` | Number of matching nodes to skip. |
 
@@ -299,10 +299,15 @@ appear in the response unless selected by the projection. A terminal link
 path sorts by its stored ID or ID array and follows the same no-mixing rule
 as terminal link filters.
 
-Sandala always produces a deterministic order: without `sort`, it uses a
-stable internal ascending order; with `sort`, it adds a stable internal
-tie-breaker. Pagination with `limit` and `offset` is therefore stable while
-the matching data remains unchanged.
+Without `sort`, or with an empty `sort` object, Sandala orders nodes by
+`position` ascending and adds a stable internal tie-breaker for equal keys.
+A non-empty `sort` replaces this default: Sandala preserves the requested
+criteria and adds the internal tie-breaker, without adding `position`.
+Pagination with `limit` and `offset` is therefore stable while the matching
+data remains unchanged.
+
+`position` is local to a sibling group. A query spanning several parents
+compares those keys across the result; it does not group nodes by parent.
 
 `limit` may be omitted or `null` for no limit; otherwise it is a positive
 integer. `offset` is a non-negative integer and cannot be `null`. Neither
@@ -415,7 +420,8 @@ must name an entity schema in the module:
 If `id` is omitted, Sandala generates a UUID. If supplied, it must be a unique
 UUID string in this module. Sandala sets
 `deleted`, `cdate`, and `mdate`; it derives `depth` and `ancestors` from
-`parent`; and it ignores a caller-supplied value for those managed fields.
+`parent` and assigns `position` after the last active sibling. Caller-supplied
+values for these managed fields are ignored.
 
 If valid `owner`, `group`, or `perm` values are absent, Sandala supplies the
 current actor's user ID, primary group, and the entity's
@@ -453,7 +459,7 @@ submitted user field must also be writable to that actor. The PATCH merges
 top-level fields into the current node; supplying an `Object` field replaces
 that whole object, rather than recursively merging its children.
 
-`id`, `entity`, `ancestors`, `depth`, `deleted`, `cdate`, and `mdate` in the
+`id`, `entity`, `position`, `ancestors`, `depth`, `deleted`, `cdate`, and `mdate` in the
 payload are ignored. An ordinary PATCH cannot change `owner`, `group`, or
 `perm`: a changed value is rejected with
 `acl_fields_not_allowed_in_node_patch`. Use the dedicated ACL endpoint below.
@@ -462,6 +468,9 @@ Changing `parent` moves the node. Sandala applies the same active-parent,
 populate-permission, allowed-child, root, and cycle checks as create. It
 recomputes the moved node's hierarchy and updates `depth` and `ancestors` for
 all descendants, including soft-deleted descendants.
+The moved node receives a `position` after the last active sibling under its
+new parent. Other edits preserve its position; descendants keep their own
+positions.
 
 ### Protection of ACL-hidden links
 
@@ -547,6 +556,56 @@ The response is `200 OK`:
 ```
 
 `node` is the root node after the operation and respects field visibility.
+
+## Patch node position
+
+`PATCH /nodes/{module}/{id}/position/`
+
+This operation changes a node's order among active siblings without changing
+its parent. Siblings may belong to different entities; root nodes form one
+sibling group. The actor needs `w` on the node being reordered, not populate
+permission on its parent or write permission on other siblings.
+
+Send a `position` object containing exactly one of `before` or `after`:
+
+```json
+{
+  "position": {
+    "before": "b0313e66-29a7-40b4-a235-e55f99f66826"
+  }
+}
+```
+
+| Payload | Requested location |
+| --- | --- |
+| `{"before": "<id>"}` | Immediately before that sibling. |
+| `{"after": "<id>"}` | Immediately after that sibling. |
+| `{"before": null}` | After the last active sibling. |
+| `{"after": null}` | Before the first active sibling. |
+
+A non-null anchor must be another active node in the same module with the
+same parent. Read access to that anchor is not required. All active siblings
+participate in ordering, including those hidden from the caller. The numeric
+key is managed by Sandala; clients do not submit a replacement `position`.
+
+The response is `200 OK`:
+
+```json
+{
+  "node": { "id": "…", "entity": "Book", "position": 1536 },
+  "updated_count": 1
+}
+```
+
+`updated_count` is `1` when the requested order changes and `0` when the node
+is already in that location. It does not count technical renumbering of other
+siblings. Only a logical change updates the reordered node's `mdate`; other
+nodes retain their timestamps. Node data, ACL, parentage, and descendant
+positions remain unchanged.
+
+The returned node respects ordinary read restrictions and field visibility;
+links remain stored IDs. Collection reads use the new order by default;
+an explicit non-empty `sort` overrides it.
 
 ## Delete a node
 
@@ -685,6 +744,21 @@ many sort fields, or an unsupported combination of values or operations
 | `400` | `document_validation_failed` | The resulting ACL does not match the effective entity schema. `details.field_errors` identifies schema validation failures. |
 | `400` | `validation_error` | The actor lacks write permission on a node affected by the operation, or another built-in node invariant is invalid. |
 | `404` | `not_found` | The root node is missing or soft-deleted, an affected node disappears during the operation, or an affected node has no available entity schema. |
+| `409` | `conflict` | The write violates a unique index on the module collection. |
+
+### Patch node position
+
+`PATCH /nodes/{module}/{id}/position/`
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| `400` | `request_body_invalid` | The JSON body is not an object or does not contain an object in `position`. |
+| `400` | `position_patch_payload_invalid` | The payload does not contain exactly one of `before` or `after`, includes another property, or its value is neither a non-empty node ID string nor `null`. |
+| `400` | `position_anchor_invalid` | The anchor is the node itself, is missing or soft-deleted, or does not share the node's parent in this module. |
+| `400` | `document_validation_failed` | The resulting node does not match its effective entity schema. |
+| `400` | `validation_error` | The actor lacks `w` on the node, or stored position metadata is invalid. |
+| `404` | `not_found` | The node or its entity schema is unavailable, or the final response read cannot return the node. |
+| `409` | `conflict` | The write violates a unique index on the module collection, or the sibling group cannot fit in the supported position range. |
 
 ### Delete a node
 

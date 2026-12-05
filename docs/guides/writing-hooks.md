@@ -124,9 +124,10 @@ entity types together. See [Customize node reads](#customize-node-reads).
 ## Choose a write event
 
 Use `before_create` or `before_patch` when a rule must validate or change data
-before it is stored. Use `before_acl_patch` for ACL-specific changes and
-`before_delete` to reject a deletion. After-write events are useful for
-notifications and other side effects, not for changing the saved node.
+before it is stored. Use `before_acl_patch` for ACL-specific changes,
+`before_position_patch` for changes to sibling order, and `before_delete` to
+reject a deletion. After-write events are useful for notifications and other
+side effects, not for changing the saved node.
 
 Each receives a `NodeHookContext`. The event table and complete field
 definitions are in [Write hooks](../reference/node-hooks.md#write-hooks).
@@ -244,6 +245,18 @@ Write recursive ACL handlers to be safe for repeated calls. For example, an
 audit event should include `context.node_id` rather than assuming one callback
 per HTTP request. See [Recursive operations](../reference/node-hooks.md#recursive-operations)
 for which nodes receive each event.
+
+### Position patch
+
+Use `before_position_patch` to validate or adjust the requested location among
+siblings. Change the location payload rather than assigning a numeric position
+key; Sandala validates the final request after the handler runs.
+
+Use `after_position_patch` for auditing or notifications about an actual order
+change. An already satisfied request does not trigger this event, and technical
+renumbering does not trigger hooks for other siblings. See [Payload and actor
+changes](../reference/node-hooks.md#payload-and-actor-changes) for the complete
+contract.
 
 ### Delete
 

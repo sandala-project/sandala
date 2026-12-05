@@ -136,6 +136,7 @@ def _node(node_id: str, entity: str, parent, depth: int, ancestors: list[str], *
         "depth": depth,
         "ancestors": ancestors,
         "deleted": False,
+        "position": 1024,
         "cdate": "2020-01-01T00:00:00Z",
         "mdate": "2020-01-01T00:00:00Z",
         **fields,

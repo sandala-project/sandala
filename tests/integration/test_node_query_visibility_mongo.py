@@ -198,7 +198,7 @@ def _visibility_object_schema():
             "semantic-type": "String", "visibility-mode": "admin", "write-mode": "admin",
         }},
     }
-    for name in ("id", "entity", "parent", "ancestors", "depth", "deleted", "cdate", "mdate"):
+    for name in ("id", "entity", "parent", "position", "ancestors", "depth", "deleted", "cdate", "mdate"):
         properties[name] = {"type": "string", "x-meta": {
             "semantic-type": "String", "visibility-mode": "none", "write-mode": "none",
         }}
@@ -214,7 +214,7 @@ def test_plain_container_projections_hide_descendants_at_root_and_each_lookup_le
         ids = _seed_visibility_dataset(entity_service, repo)
         modes = {"visibility-mode": "all", "write-mode": "all"}
         raw_profile = {"public": "visible", "admin_secret": "admin-only", **{
-            name: "never-visible" for name in ("id", "entity", "parent", "ancestors", "depth", "deleted", "cdate", "mdate")
+            name: "never-visible" for name in ("id", "entity", "parent", "position", "ancestors", "depth", "deleted", "cdate", "mdate")
         }}
         raw_fields = {
             "profile": raw_profile,
@@ -553,6 +553,7 @@ def _node(
         "id": node_id,
         "entity": entity,
         "parent": None,
+        "position": 1024,
         "owner": owner,
         "group": group,
         "perm": {

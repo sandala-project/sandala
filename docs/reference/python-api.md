@@ -151,6 +151,7 @@ results = nodes.query(
 | `list_entity(module, entity, payload, actor=...)` | Returns nodes of one entity. It applies the entity restriction independently of the user-supplied filter. |
 | `patch(module, node_id, payload, actor=...)` | Applies the ordinary shallow node patch and returns the updated node. ACL fields use `patch_acl()` instead. |
 | `patch_acl(module, node_id, payload, recursive=False, actor=...)` | Changes `owner`, `group`, and/or `perm`; returns `{"node": ..., "updated_count": ...}`. |
+| `patch_position(module, node_id, payload, actor=...)` | Reorders a node among its siblings using `{"before": id_or_none}` or `{"after": id_or_none}`; returns `{"node": ..., "updated_count": 0_or_1}`. See [Patch node position](rest-api/nodes.md#patch-node-position). |
 | `delete(module, node_id, actor=...)` | Soft-deletes the active node and active descendants; returns the number of deleted nodes. |
 
 The node query language, projection defaults, link resolution, and patch

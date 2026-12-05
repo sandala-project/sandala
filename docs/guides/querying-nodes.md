@@ -253,7 +253,7 @@ Use `limit` and `offset` with an explicit business sort:
 ```
 
 Sandala makes every result order deterministic. When `sort` is absent, it uses
-a stable internal order; when a sort has ties, it adds an internal tie-breaker.
+`position` ascending; when a sort has ties, it adds an internal tie-breaker.
 Pages therefore remain stable while the matching data is unchanged. Like other
 offset-based APIs, a sequence of pages can shift when matching nodes are
 created, deleted, or changed between requests.

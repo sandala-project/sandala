@@ -7,6 +7,7 @@ import pytest
 from sandala.core.errors import (
     AnonymousRegistrationDisabledError,
     AuthorizationError,
+    ConflictError,
     DefaultGroupDeletionForbiddenError,
     DefaultGroupNotFoundError,
     EmailAlreadyExistsError,
@@ -20,6 +21,7 @@ from sandala.core.errors import (
     UserGroupNotFoundError,
     ValidationError,
 )
+from sandala.core.node_position import MAX_POSITION, POSITION_STEP
 from sandala.core.services.node_hooks import NodeHookContext
 from sandala.core.security import SecurityService
 from sandala.core.users.bootstrap import ensure_users_module
@@ -60,6 +62,8 @@ class InMemoryCollection:
 class InMemoryNodeRepo:
     def __init__(self, users_docs: list[dict[str, Any]] | None = None):
         self.users_collection = InMemoryCollection(users_docs)
+        for index, doc in enumerate(self.users_collection.docs, start=1):
+            doc.setdefault("position", index * POSITION_STEP)
         self.indexed_modules: list[str] = []
 
     def ensure_module_indexes(self, module: str) -> None:
@@ -75,6 +79,14 @@ class InMemoryNodeRepo:
     def insert_node(self, module: str, node: dict[str, Any]) -> dict[str, Any]:
         self.collection(module).insert_one(node)
         return dict(node)
+
+    def find_sibling_positions(self, module, parent_id, *, descending=False, limit=None):
+        siblings = [
+            doc for doc in self.collection(module).docs
+            if doc.get("parent") == parent_id and doc.get("deleted") is False
+        ]
+        siblings.sort(key=lambda doc: doc["position"], reverse=descending)
+        return siblings if limit is None else siblings[:limit]
 
 
 class StubEntityService:
@@ -1386,6 +1398,22 @@ def test_ensure_users_module_bootstrap_does_not_require_root_password_after_init
     assert len(users) == 1
 
 
+@pytest.mark.parametrize("missing_entity", ["user", "group"])
+def test_bootstrap_position_conflict_aborts_missing_identity_creation(missing_entity, monkeypatch):
+    module_repo = StubModuleRepo()
+    entity_service = StubEntityService()
+    node_repo = InMemoryNodeRepo()
+    config = {"ROOT_USERNAME": "admin", "ROOT_PASSWORD": "Admin123!", "DEFAULT_GROUP_GROUPNAME": "default"}
+    ensure_users_module(module_repo, entity_service, node_repo, config=config)
+    node_repo.users_collection.docs = [doc for doc in node_repo.users_collection.docs if doc["entity"] != missing_entity]
+    node_repo.users_collection.docs[0]["position"] = MAX_POSITION
+    before = [dict(doc) for doc in node_repo.users_collection.docs]
+    monkeypatch.setattr(node_repo, "bulk_update_fields", lambda module, updates: None, raising=False)
+    with pytest.raises(ConflictError):
+        ensure_users_module(module_repo, entity_service, node_repo, config=config)
+    assert node_repo.users_collection.docs == before
+
+
 def test_ensure_users_module_bootstrap_sets_system_acl_and_hashes_password():
     module_repo = StubModuleRepo()
     entity_service = StubEntityService()
@@ -1411,6 +1439,7 @@ def test_ensure_users_module_bootstrap_sets_system_acl_and_hashes_password():
     assert group_node["group"] == group_node["id"]
     assert isinstance(group_node.get("perm"), dict)
     assert group_node["depth"] == 0
+    assert group_node["position"] == 2 * POSITION_STEP
     assert group_node["ancestors"] == []
     assert group_node["deleted"] is False
 
@@ -1418,6 +1447,7 @@ def test_ensure_users_module_bootstrap_sets_system_acl_and_hashes_password():
     assert user_node["group"] == group_node["id"]
     assert isinstance(user_node.get("perm"), dict)
     assert user_node["depth"] == 0
+    assert user_node["position"] == POSITION_STEP
     assert user_node["ancestors"] == []
     assert user_node["deleted"] is False
     assert isinstance(user_node.get("password_hash"), str)

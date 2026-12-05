@@ -367,13 +367,14 @@ def test_initial_match_keeps_container_conditions_only_in_the_final_filter():
     assert compiler.compile_filter(query_filter) in final_match["$and"]
 
 
-def test_build_default_query_pipeline():
+@pytest.mark.parametrize("payload", [{}, {"sort": {}}])
+def test_build_default_query_pipeline(payload):
     qb = QueryBuilder(FakeEntityRepo({"library": {"Book": _book_schema()}}))
-    pipeline = qb.build("library", {})
+    pipeline = qb.build("library", payload)
 
     assert "$match" in pipeline[0]
     assert pipeline[0]["$match"]["$and"][0] == {"deleted": {"$eq": False}}
-    assert pipeline[-2] == {"$sort": {"_id": 1}}
+    assert pipeline[-2] == {"$sort": {"position": 1, "_id": 1}}
     assert pipeline[-1] == {"$project": {"_id": 0}}
 
 
@@ -388,6 +389,44 @@ def test_sort_appends_id_tie_breaker_unless_it_is_explicitly_provided():
         {"project": ["name"], "sort": {"name": "desc", "_id": "desc"}},
     )
     assert pipeline[-2] == {"$sort": {"name": -1, "_id": -1}}
+
+
+@pytest.mark.parametrize("sort,expected", [
+    ({"_id": "desc"}, {"_id": -1}),
+    ({"position": "desc"}, {"position": -1, "_id": 1}),
+    ({"name": "asc", "position": "desc"}, {"name": 1, "position": -1, "_id": 1}),
+])
+def test_explicit_sort_does_not_receive_default_position_criterion(sort, expected):
+    qb = QueryBuilder(FakeEntityRepo({"library": {"Book": _book_schema()}}))
+    pipeline = qb.build("library", {"project": ["name"], "sort": sort})
+    assert pipeline[-2] == {"$sort": expected}
+    assert pipeline[-1] == {"$project": {"_id": 0, "name": 1}}
+
+
+@pytest.mark.parametrize("sort,expected", [
+    (None, {"position": 1, "_id": 1}),
+    ({}, {"position": 1, "_id": 1}),
+    ({"name": "desc"}, {"name": -1, "_id": 1}),
+])
+def test_default_sort_is_chosen_after_before_query_handlers(sort, expected):
+    hooks = NodeHookRegistry()
+    def change_sort(context):
+        if sort is None:
+            context.query.pop("sort", None)
+        else:
+            context.query["sort"] = sort
+    hooks.register("before_query", change_sort)
+    qb = QueryBuilder(FakeEntityRepo({"library": {"Book": _book_schema()}}), hook_registry=hooks)
+    pipeline = qb.build("library", {"project": ["name"], "sort": {"id": "desc"}})
+    assert pipeline[-2] == {"$sort": expected}
+    assert pipeline[-1] == {"$project": {"_id": 0, "name": 1}}
+
+
+@pytest.mark.parametrize("sort", [None, False, 0, "", []])
+def test_non_object_sort_is_not_treated_as_default_sort(sort):
+    qb = QueryBuilder(FakeEntityRepo({"library": {"Book": _book_schema()}}))
+    with pytest.raises(ValidationError, match="sort must be an object"):
+        qb.build("library", {"sort": sort})
 
 
 def test_no_lookup_builds_single_match_stage_using_final_filter():
@@ -1470,7 +1509,7 @@ def test_nullable_array_object_items_support_link_descent_and_visibility():
 def _schema_with_hidden_container_fields(container_type, nullable):
     schema = _book_schema_with_visible_object_hidden_nested()
     field = schema["properties"]["profile"]
-    for name in ("id", "entity", "parent", "ancestors", "depth", "deleted", "cdate", "mdate"):
+    for name in ("id", "entity", "parent", "position", "ancestors", "depth", "deleted", "cdate", "mdate"):
         field["properties"][name] = {
             "type": "string", "x-meta": {
                 "semantic-type": "String", "visibility-mode": "none", "write-mode": "none",
@@ -1495,7 +1534,7 @@ def test_container_projection_excludes_hidden_children_including_system_field_na
     pipeline = qb.build("library", {"project": project})
 
     assert pipeline[-1] == {"$unset": sorted(f"profile.{name}" for name in (
-        "secret", "id", "entity", "parent", "ancestors", "depth", "deleted", "cdate", "mdate",
+        "secret", "id", "entity", "parent", "position", "ancestors", "depth", "deleted", "cdate", "mdate",
     ))}
     assert not any("$lookup" in stage for stage in pipeline)
 

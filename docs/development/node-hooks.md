@@ -108,8 +108,8 @@ snapshots reflect transient-value removal before storage. Copying snapshots
 does not make them safe to return or log as caller-visible data.
 
 The after-write `result` is intentionally not a response transformation
-channel. Create, ordinary patch, and ACL patch perform a subsequent read
-through `NodeService.query()` to produce the returned node. Response
+channel. Create, ordinary patch, ACL patch, and position patch perform a
+subsequent read through `NodeService.query()` to produce the returned node. Response
 transformations belong in `after_query`, not in mutations of stored-node
 snapshots. The complete write lifecycle is in [Request lifecycle](request-lifecycle.md#node-write-path).
 

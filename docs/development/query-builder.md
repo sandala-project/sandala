@@ -74,9 +74,10 @@ semantic registry, not in a new conditional branch in the orchestrator.
    the shared hook registry. Subsequent steps use the query left by all
    handlers, including a replacement query.
 2. Normalizes and validates `project`, `filter`, `sort`, `limit`, and `offset`.
-   Pagination values must fit a signed 64-bit integer. The sort
-   receives `_id: asc` as a deterministic final tie-breaker when the caller did
-   not supply `_id`.
+   Pagination values must fit a signed 64-bit integer. An absent or empty sort
+   becomes `position: asc, _id: asc`. A non-empty sort retains its criteria and
+   receives `_id: asc` as a deterministic final tie-breaker when it does not
+   already supply `_id`; it does not implicitly receive `position`.
 3. Builds the system read filter: active nodes only, plus the actor's read ACL
    predicate unless the actor is a superuser. It rejects user filters on
    `deleted`; a non-superuser also cannot filter on `perm` or its descendants.

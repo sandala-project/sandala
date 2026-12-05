@@ -178,11 +178,11 @@ read the result through NodeService.query(), including query hooks
 ```
 
 The service, not the route or hook, owns system fields such as timestamps,
-entity, soft-delete state, and hierarchy fields. It also applies default
-owner, group, and permissions where appropriate. `before_create`,
-`before_patch`, and `before_acl_patch` receive a copy of the payload and may
-change it or its actor. The resulting effective actor governs checks that occur
-after the hook; the service validates the candidate before storage. `Password`
+entity, soft-delete state, hierarchy fields, and position keys. It also applies
+default owner, group, and permissions where appropriate. Mutable before-write
+hooks receive a copy of the payload and may change it or its actor. The
+resulting effective actor governs checks that occur after the hook; the
+service validates the candidate before storage. `Password`
 values remain available to the relevant before hook, but Sandala removes them
 only after successful validation and before the node is stored.
 
@@ -197,7 +197,7 @@ uses stored targets and node ACL; it does not extend to references hidden
 only by query hooks. The protection runs before `before_patch`, so the write
 hook sees any protected LinkArray IDs added to the copied payload.
 
-### ACL patch and deletion
+### Specialized node writes
 
 `NodeService.patch_acl()` uses its own hook events because its payload is
 limited to `owner`, `group`, and `perm`. For a recursive operation it loads the
@@ -205,6 +205,17 @@ active subtree, prepares and validates every affected candidate, then performs
 one bulk update. It calls `after_acl_patch` only for candidates whose ACL
 values changed. After those hooks, it reads the requested node through the
 query path to produce the response; that read also invokes query hooks.
+
+`NodeService.patch_position()` checks write access and runs its before
+handlers, then plans the change in `core/node_position.py`. Positions use
+integer keys with gaps of 1024 for appends and midpoints for insertions.
+Exhausted gaps or the JavaScript-safe range trigger renumbering in the
+requested sibling order. Planning uses all active siblings, independent of
+read ACL and query hooks. After
+candidate validation, the repository applies the prepared updates; after
+handlers run only for a logical order change, followed by the usual response
+read. The [position hook contract](../reference/node-hooks.md#payload-and-actor-changes)
+defines event details.
 
 Deletion similarly loads the active subtree. It runs every `before_delete`
 hook before any node is soft-deleted, performs the bulk soft delete, and then
@@ -224,7 +235,7 @@ returned to the caller, but it cannot undo the stored node or ACL change.
 Query-hook timing is relative to the read, not the write: `before_query`
 failure prevents query execution, while `after_query` failure happens after
 selection. Both events also run during the final read after create, patch,
-and ACL patch. An error there, or an empty result that becomes
+ACL patch, and position patch. An error there, or an empty result that becomes
 `NotFoundError`, does not roll back the preceding write. Integrations
 therefore need idempotent hook side effects and their own retry or
 reconciliation strategy where a later stage can fail.

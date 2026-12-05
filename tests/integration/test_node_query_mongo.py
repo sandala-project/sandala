@@ -378,6 +378,7 @@ def _node(node_id: str, entity: str, now: str, deleted: bool = False, **fields):
         "id": node_id,
         "entity": entity,
         "parent": None,
+        "position": 1024,
         "owner": OWNER_ID,
         "group": GROUP_ID,
         "perm": {

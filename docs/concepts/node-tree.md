@@ -7,15 +7,16 @@ created or moved, and node ACL controls who may populate each branch.
 The tree has a virtual root. It is a module-level access boundary, not a stored
 node. Nodes directly below it are root nodes.
 
-## Representing a position
+## Tree fields
 
-Sandala keeps three related system fields on every node:
+Sandala keeps these related system fields on every node:
 
 | Field | Meaning |
 | --- | --- |
 | `parent` | The direct parent node ID, or `null` for a root node. |
 | `ancestors` | The ordered IDs of every ancestor, from the top-level node through the direct parent. |
 | `depth` | The number of ancestor nodes, equal to the length of `ancestors`. Root nodes have depth `0`; the virtual root is not counted. |
+| `position` | The ordering key among siblings. |
 
 For this tree:
 
@@ -58,6 +59,14 @@ tree cannot become cyclic.
 After a successful move, Sandala recalculates `ancestors` and `depth` for the
 moved node and all of its descendants. This includes soft-deleted descendants,
 so restoring or inspecting historical tree data does not leave stale paths.
+
+## Ordering siblings
+
+Siblings have a default order defined by `position`, regardless of entity.
+New nodes and nodes moved to a different parent are placed last. The
+[position operation](../reference/rest-api/nodes.md#patch-node-position)
+changes this order without changing parentage. An explicit query sort can
+choose a different presentation order without changing stored positions.
 
 ## Soft deletion
 

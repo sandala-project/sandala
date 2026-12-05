@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pymongo import UpdateOne
-from pymongo.errors import DuplicateKeyError, OperationFailure
+from pymongo.errors import BulkWriteError, DuplicateKeyError, OperationFailure
 
 from sandala.storage.errors import StorageQueryRejectedError
 
@@ -25,13 +25,59 @@ class NodeRepository:
         collection = self.collection(module)
         collection.create_index("id", name="sandala_id_unique", unique=True)
         collection.create_index(
-            [("entity", 1), ("deleted", 1), ("_id", 1)],
-            name="sandala_entity_deleted_id",
+            [("entity", 1), ("deleted", 1), ("position", 1), ("_id", 1)],
+            name="sandala_entity_deleted_position_id",
         )
         collection.create_index(
-            [("parent", 1), ("deleted", 1), ("_id", 1)],
-            name="sandala_parent_deleted_id",
+            [("parent", 1), ("deleted", 1), ("position", 1), ("_id", 1)],
+            name="sandala_parent_deleted_position_id",
         )
+
+    def find_sibling_positions(
+        self,
+        module: str,
+        parent_id: str | None,
+        *,
+        descending: bool = False,
+        limit: int | None = None,
+    ) -> list[dict]:
+        direction = -1 if descending else 1
+        cursor = self.collection(module).find(
+            {"parent": parent_id, "deleted": False},
+            {"_id": 0, "id": 1, "position": 1},
+        ).sort([("position", direction), ("_id", direction)])
+        if limit is not None:
+            cursor = cursor.limit(limit)
+        return list(cursor)
+
+    def find_position_anchor_and_neighbor(
+        self, module: str, parent_id: str | None, anchor_id: str, *, before: bool,
+    ) -> tuple[dict | None, dict | None]:
+        """Read only ordering metadata, keeping the storage tie-breaker internal."""
+        collection = self.collection(module)
+        anchor = collection.find_one(
+            {"id": anchor_id, "parent": parent_id, "deleted": False},
+            {"_id": 1, "id": 1, "parent": 1, "position": 1},
+        )
+        if anchor is None:
+            return None, None
+        storage_id = anchor.pop("_id")
+        position = anchor.get("position")
+        comparison = "$lt" if before else "$gt"
+        direction = -1 if before else 1
+        neighbor = collection.find_one(
+            {
+                "parent": parent_id,
+                "deleted": False,
+                "$or": [
+                    {"position": {comparison: position}},
+                    {"position": position, "_id": {comparison: storage_id}},
+                ],
+            },
+            {"_id": 0, "id": 1, "position": 1},
+            sort=[("position", direction), ("_id", direction)],
+        )
+        return anchor, neighbor
 
     def count_active_in_module(self, module: str) -> int:
         return self.collection(module).count_documents({"deleted": False})
@@ -81,7 +127,7 @@ class NodeRepository:
             return None
         return self.collection(module).find_one({"id": node["id"]}, {"_id": 0})
 
-    def bulk_update_fields(self, module: str, updates: list[dict]) -> int:
+    def bulk_update_fields(self, module: str, updates: list[dict]) -> int | None:
         operations = [
             UpdateOne(
                 {"id": update["id"], "deleted": False},
@@ -91,7 +137,16 @@ class NodeRepository:
         ]
         if not operations:
             return 0
-        result = self.collection(module).bulk_write(operations, ordered=True)
+        try:
+            result = self.collection(module).bulk_write(operations, ordered=True)
+        except BulkWriteError as exc:
+            details = exc.details or {}
+            write_errors = details.get("writeErrors", [])
+            if isinstance(write_errors, list) and write_errors and not details.get("writeConcernErrors") and all(
+                isinstance(error, dict) and error.get("code") == 11000 for error in write_errors
+            ):
+                return None
+            raise
         return result.modified_count
 
     def find_descendants(self, module: str, node_id: str):

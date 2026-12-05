@@ -102,12 +102,18 @@ module's node collection:
 | Name | Keys in order | Purpose |
 | --- | --- | --- |
 | `sandala_id_unique` | `id` ascending, unique | Enforce public ID uniqueness across every entity in the module, including soft-deleted nodes. |
-| `sandala_entity_deleted_id` | `entity`, `deleted`, `_id` ascending | Support entity-scoped active-node selections and their default ordering. |
-| `sandala_parent_deleted_id` | `parent`, `deleted`, `_id` ascending | Support direct-child selections, including lazy tree loading, and their default ordering. |
+| `sandala_entity_deleted_position_id` | `entity`, `deleted`, `position`, `_id` ascending | Support entity-scoped active-node selections and their default ordering. |
+| `sandala_parent_deleted_position_id` | `parent`, `deleted`, `position`, `_id` ascending | Support direct-child selections in default order and efficient retrieval of the last active sibling position. |
 
 The compound indexes can narrow a selection even when a different requested
 sort requires separate sorting. They do not provide every possible sort
 order. There is no built-in `ancestors` index.
+
+Sibling-order reads project only ordering metadata, sorted by `position` and
+`_id`. Appends read the last active sibling; reordering reads an anchor and
+its neighbor. Only renumbering loads the full sibling group. Core plans and
+validates the keys; the repository applies targeted `$set` updates. See
+[Specialized node writes](request-lifecycle.md#specialized-node-writes).
 
 The `sandala_` prefix identifies the built-in module and identity indexes.
 Integrators can add workload-specific MongoDB indexes directly; keep those
@@ -172,6 +178,13 @@ pipeline from `QueryBuilder`.
 domain conflict. On create it checks whether the requested public ID exists
 to distinguish `NodeIdAlreadyExistsError` from a generic unique-index
 conflict. Ordinary replacement reports a generic conflict.
+
+`bulk_update_fields()` similarly returns `None` when `BulkWriteError` reports
+only duplicate-key errors (code `11000`) without write-concern errors. Core
+turns this outcome into a generic conflict for node operations and bootstrap
+position updates. Other bulk failures propagate unchanged. This classification
+does not make a bulk write transactional: updates completed before a failure
+are not rolled back.
 
 The unique index, not a prior existence check, is the atomic guarantee against
 duplicate node IDs. This handling also covers additional unique indexes an

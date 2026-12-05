@@ -20,7 +20,7 @@ is always the `{entity}` path value. A returned schema includes Sandala's
 common node system fields in `properties` and `required`:
 
 ```text
-id, entity, parent, owner, group, perm, depth, ancestors, deleted, cdate, mdate
+id, entity, parent, position, owner, group, perm, depth, ancestors, deleted, cdate, mdate
 ```
 
 Sandala manages those fields when nodes are created, updated, moved, or
@@ -32,6 +32,7 @@ to be submitted when creating or replacing an entity schema.
 | `id` | string, `format: uuid` | Stable node identifier. |
 | `entity` | string | Technical name of this node's entity schema. |
 | `parent` | string or `null` | Direct parent node ID; `null` places the node at the module root. |
+| `position` | integer, from `-9007199254740991` to `9007199254740991` | System-managed ordering key among active nodes with the same parent, across all entities. Root nodes share one sibling group. |
 | `owner` | string, `format: uuid` | ID of the owning `users/user` node. |
 | `group` | string, `format: uuid` | ID of the node's `users/group`. |
 | `perm` | closed object | Node ACL: `owner`, `group`, and `others` sections, each with Boolean `r`, `w`, and `p` permissions. |

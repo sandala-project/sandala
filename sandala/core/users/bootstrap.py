@@ -7,6 +7,7 @@ from uuid import uuid4
 from jsonschema import Draft7Validator
 
 from sandala.core.errors import ValidationError
+from sandala.core.node_position import plan_append_position
 from sandala.core.security import SecurityService
 from sandala.core.time_utils import utc_now_iso
 from sandala.core.users.schemas import (
@@ -256,10 +257,12 @@ def _insert_bootstrap_group(
     groupname: str,
 ) -> dict[str, Any]:
     now = utc_now_iso()
+    position, position_updates = plan_append_position(node_repo, USER_MODULE, None)
     group_node = {
         "id": group_id,
         "entity": GROUP_ENTITY,
         "parent": None,
+        "position": position,
         "owner": owner_id,
         "group": group_id,
         "perm": _default_perm_for(GROUP_ENTITY),
@@ -271,6 +274,8 @@ def _insert_bootstrap_group(
         "groupname": groupname,
         "is_default": True,
     }
+    if position_updates:
+        node_repo.bulk_update_fields(USER_MODULE, position_updates)
     return node_repo.insert_node(USER_MODULE, group_node)
 
 
@@ -284,10 +289,12 @@ def _insert_bootstrap_user(
     primary_group_id: str,
 ) -> dict[str, Any]:
     now = utc_now_iso()
+    position, position_updates = plan_append_position(node_repo, USER_MODULE, None)
     user_node = {
         "id": user_id,
         "entity": USER_ENTITY,
         "parent": None,
+        "position": position,
         "owner": user_id,
         "group": primary_group_id,
         "perm": _default_perm_for(USER_ENTITY),
@@ -304,4 +311,6 @@ def _insert_bootstrap_user(
         "role": "superuser",
         "active": True,
     }
+    if position_updates:
+        node_repo.bulk_update_fields(USER_MODULE, position_updates)
     return node_repo.insert_node(USER_MODULE, user_node)

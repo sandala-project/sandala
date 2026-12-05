@@ -9,13 +9,14 @@ node. Nodes directly below it are root nodes.
 
 ## Representing a position
 
-Sandala keeps three related system fields on every node:
+Sandala keeps these related system fields on every node:
 
 | Field | Meaning |
 | --- | --- |
 | `parent` | The direct parent node ID, or `null` for a root node. |
 | `ancestors` | The ordered IDs of every ancestor, from the top-level node through the direct parent. |
 | `depth` | The number of ancestor nodes, equal to the length of `ancestors`. Root nodes have depth `0`; the virtual root is not counted. |
+| `position` | The ordering key within the group of active nodes sharing the same parent, regardless of entity. All root nodes belong to one group. |
 
 For this tree:
 
@@ -48,6 +49,9 @@ The second condition uses `root_perm` at the virtual root and `perm` on a real
 parent node. Populate permission applies only to direct children. Each
 descendant has its own access rules.
 
+Sandala assigns new nodes a position after the last active sibling. The key is
+system-managed and cannot be assigned through ordinary create or PATCH requests.
+
 ## Moving a node
 
 Changing a node's `parent` moves it. The target must be an active node in the
@@ -58,6 +62,8 @@ tree cannot become cyclic.
 After a successful move, Sandala recalculates `ancestors` and `depth` for the
 moved node and all of its descendants. This includes soft-deleted descendants,
 so restoring or inspecting historical tree data does not leave stale paths.
+The moved node is positioned after the last active sibling at its destination;
+its descendants retain their positions within their respective sibling groups.
 
 ## Soft deletion
 

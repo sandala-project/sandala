@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from sandala.core.errors import ConflictError, NodeIdAlreadyExistsError, ValidationError
+from sandala.core.node_position import MAX_POSITION, POSITION_STEP
 from tests.integration.helpers import mongo_services
 
 
@@ -22,9 +23,48 @@ def test_new_module_node_collection_has_base_indexes():
             for index in indexes
         )
         assert any(
-            index["name"] == "sandala_parent_deleted_id" and index["key"] == {"parent": 1, "deleted": 1, "_id": 1}
+            index["name"] == "sandala_parent_deleted_position_id"
+            and index["key"] == {"parent": 1, "deleted": 1, "position": 1, "_id": 1}
             for index in indexes
         )
+
+
+@pytest.mark.integration
+def test_positions_append_move_and_rebalance_with_real_mongo():
+    with mongo_services(mongo_db="sandala_it_node_positions") as (entity_service, service, repo):
+        entity_service.create("library", "Book", _book_schema())
+        entity_service.create("library", "Category", _category_schema(children=["Book"]))
+        actor = _bootstrap_admin_actor(repo)
+        parent = service.create("library", "Category", {"name": "Shelf"}, actor=actor)
+        first = service.create("library", "Book", {"name": "First", "position": -1}, actor=actor)
+        second = service.create("library", "Book", {"name": "Second"}, actor=actor)
+        assert [parent["position"], first["position"], second["position"]] == [1024, 2048, 3072]
+        assert service.query("library", {
+            "filter": {"entity": "Book", "position": {"gte": 2048}},
+            "project": ["id", "position"], "sort": {"position": "desc"},
+        }, actor=actor) == [
+            {"id": second["id"], "position": 3072},
+            {"id": first["id"], "position": 2048},
+        ]
+        assert repo.find_sibling_positions("library", None, descending=True, limit=1) == [
+            {"id": second["id"], "position": 3072},
+        ]
+        moved = service.patch("library", first["id"], {"parent": parent["id"], "position": 999}, actor=actor)
+        assert moved["position"] == POSITION_STEP
+
+        repo.collection("library").update_one({"id": second["id"]}, {"$set": {"position": MAX_POSITION}})
+        third = service.create("library", "Book", {"name": "Third"}, actor=actor)
+        assert third["position"] == 3 * POSITION_STEP
+        stored_second = repo.find_by_id("library", second["id"])
+        assert stored_second["position"] == 2 * POSITION_STEP
+        assert stored_second["mdate"] == second["mdate"]
+
+        service.delete("library", third["id"], actor=actor)
+        fourth = service.create("library", "Book", {"name": "Fourth"}, actor=actor)
+        assert fourth["position"] == third["position"]
+        assert [item["id"] for item in repo.find_sibling_positions("library", None)] == [
+            parent["id"], second["id"], fourth["id"],
+        ]
 
 
 @pytest.mark.integration

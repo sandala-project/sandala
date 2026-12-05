@@ -26,7 +26,7 @@ An ordinary user's permission to work with nodes does not grant access to the
 entity-schema endpoint.
 
 The node's position and access fields are system fields. Sandala manages `id`,
-`ancestors`, `depth`, `deleted`, `cdate`, and `mdate`; clients do not use an
+`position`, `ancestors`, `depth`, `deleted`, `cdate`, and `mdate`; clients do not use an
 ordinary patch to change them. `parent` is also a system field, but changing it
 with an ordinary PATCH moves the node. `entity` is selected at creation and
 remains fixed for the node's lifetime. `owner`, `group`, and `perm` use a

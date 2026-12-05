@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from sandala.core.node_position import MAX_POSITION, MIN_POSITION
+
 
 @dataclass(frozen=True)
 class SystemFieldSpec:
@@ -23,6 +25,13 @@ class SystemFieldProvider:
             "depth": SystemFieldSpec(
                 name="depth", semantic_type="Integer",
                 synthetic_schema={"type": "integer", "x-meta": {"semantic-type": "Integer", "visibility-mode": "all"}},
+            ),
+            "position": SystemFieldSpec(
+                name="position", semantic_type="Integer",
+                synthetic_schema={
+                    "type": "integer", "minimum": MIN_POSITION, "maximum": MAX_POSITION,
+                    "x-meta": {"semantic-type": "Integer", "visibility-mode": "all"},
+                },
             ),
             "deleted": SystemFieldSpec(
                 name="deleted", semantic_type="Boolean",

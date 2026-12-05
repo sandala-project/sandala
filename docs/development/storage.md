@@ -103,11 +103,20 @@ module's node collection:
 | --- | --- | --- |
 | `sandala_id_unique` | `id` ascending, unique | Enforce public ID uniqueness across every entity in the module, including soft-deleted nodes. |
 | `sandala_entity_deleted_id` | `entity`, `deleted`, `_id` ascending | Support entity-scoped active-node selections and their default ordering. |
-| `sandala_parent_deleted_id` | `parent`, `deleted`, `_id` ascending | Support direct-child selections, including lazy tree loading, and their default ordering. |
+| `sandala_parent_deleted_position_id` | `parent`, `deleted`, `position`, `_id` ascending | Support direct-child selections and efficient retrieval of the last active sibling position. |
 
 The compound indexes can narrow a selection even when a different requested
 sort requires separate sorting. They do not provide every possible sort
 order. There is no built-in `ancestors` index.
+
+On creation or a parent change, core plans an append with integer position
+keys spaced by 1024. The repository reads only sibling IDs and positions,
+without applying public read hooks or ACL: hidden siblings still participate
+in ordering. If appending would exceed the JavaScript-safe integer range,
+core plans a renumbering of the active sibling group in its existing order.
+Those technical updates run only after candidate validation and change only
+`position`, not sibling timestamps or hooks. Normal appends read just the last
+sibling; they do not load or rewrite the whole group.
 
 The `sandala_` prefix identifies the built-in module and identity indexes.
 Integrators can add workload-specific MongoDB indexes directly; keep those

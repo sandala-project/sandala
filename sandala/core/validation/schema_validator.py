@@ -7,12 +7,14 @@ from jsonschema import Draft7Validator, FormatChecker
 
 from sandala.core.access import FIELD_ACCESS_MODE_ORDER
 from sandala.core.errors import SchemaValidationError, ValidationError
+from sandala.core.node_position import MAX_POSITION, MIN_POSITION
 from sandala.core.validation.error_normalizer import make_schema_validation_error
 
 SYSTEM_FIELDS = [
     "id",
     "entity",
     "parent",
+    "position",
     "owner",
     "group",
     "perm",
@@ -28,6 +30,7 @@ SYSTEM_PROPERTIES: dict[str, dict[str, Any]] = {
     "id": {"type": "string", "format": "uuid"},
     "entity": {"type": "string"},
     "parent": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+    "position": {"type": "integer", "minimum": MIN_POSITION, "maximum": MAX_POSITION},
     "owner": {"type": "string", "format": "uuid"},
     "group": {"type": "string", "format": "uuid"},
     "perm": {

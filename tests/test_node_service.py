@@ -16,6 +16,7 @@ from sandala.core.errors import (
     QueryValidationError,
     ValidationError,
 )
+from sandala.core.node_position import MAX_POSITION, MIN_POSITION, POSITION_STEP, plan_append_position
 from sandala.core.services.node_hooks import NodeHookRegistry
 from sandala.core.services.node_service import NodeService
 from sandala.core.validation.schema_validator import EntitySchemaValidator, build_effective_node_schema
@@ -52,7 +53,11 @@ class InMemoryNodeRepo:
         users_nodes = self.by_module.setdefault("users", [])
         _ensure_users_identity_fixtures(users_nodes)
         for module_nodes in self.by_module.values():
+            sibling_positions = {}
             for node in module_nodes:
+                parent = node.get("parent")
+                sibling_positions[parent] = sibling_positions.get(parent, 0) + POSITION_STEP
+                node.setdefault("position", sibling_positions[parent])
                 node.setdefault("owner", "11111111-1111-4111-8111-111111111111")
                 node.setdefault("group", "22222222-2222-4222-8222-222222222222")
                 node.setdefault(
@@ -81,6 +86,17 @@ class InMemoryNodeRepo:
             for node in self.by_module.get(module, [])
             if node.get("id") in node_ids and node.get("deleted") is False
         ]
+
+    def find_sibling_positions(self, module, parent_id, *, descending=False, limit=None):
+        siblings = [
+            (index, node)
+            for index, node in enumerate(self.by_module.get(module, []))
+            if node.get("parent") == parent_id and node.get("deleted") is False
+        ]
+        siblings.sort(key=lambda item: (item[1]["position"], item[0]), reverse=descending)
+        if limit is not None:
+            siblings = siblings[:limit]
+        return [{"id": node["id"], "position": node["position"]} for _, node in siblings]
 
     def find_one(self, module, query, projection=None):
         for node in self.by_module.get(module, []):
@@ -492,6 +508,7 @@ def test_create_root_node_overrides_system_fields_and_generates_hierarchy():
             "entity": "Hacked",
             "deleted": True,
             "depth": 100,
+            "position": "ignored",
             "ancestors": ["x"],
         },
         actor={
@@ -506,7 +523,98 @@ def test_create_root_node_overrides_system_fields_and_generates_hierarchy():
     assert node["depth"] == 0
     assert node["ancestors"] == []
     assert node["parent"] is None
+    assert node["position"] == POSITION_STEP
     assert isinstance(node["id"], str)
+
+
+def test_positions_append_across_entities_and_are_local_to_parent():
+    repo = InMemoryNodeRepo()
+    library_schema = _library_schema()
+    library_schema["x-meta"]["perm"] = copy.deepcopy(_book_schema()["x-meta"]["perm"])
+    svc = _node_service(InMemoryEntityRepo({
+        ("library", "Book"): _book_schema(),
+        ("library", "Library"): library_schema,
+    }), repo)
+    actor = {
+        "role": "superuser",
+        "user_id": "11111111-1111-4111-8111-111111111111",
+        "primary_group": "22222222-2222-4222-8222-222222222222",
+    }
+    folder = svc.create("library", "Library", {"name": "Shelf"}, actor=actor)
+    first = svc.create("library", "Book", {"name": "First"}, actor=actor)
+    second = svc.create("library", "Book", {"name": "Second"}, actor=actor)
+    assert [folder["position"], first["position"], second["position"]] == [1024, 2048, 3072]
+
+    moved = svc.patch("library", first["id"], {"parent": folder["id"]}, actor=actor)
+    child = svc.create("library", "Book", {"name": "Child", "parent": folder["id"]}, actor=actor)
+    assert moved["position"] == 1024
+    assert child["position"] == 2048
+    unchanged = svc.patch("library", child["id"], {"parent": folder["id"], "name": "Renamed"}, actor=actor)
+    assert unchanged["position"] == 2048
+    back = svc.patch("library", first["id"], {"parent": None}, actor=actor)
+    assert back["position"] == 4096
+
+
+def test_before_write_hooks_cannot_override_position_and_internal_reads_ignore_query_policies():
+    repo = InMemoryNodeRepo()
+    hooks = NodeHookRegistry()
+    def override_position(context):
+        context.payload["position"] = -999
+    hooks.register("before_create", override_position)
+    hooks.register("before_patch", override_position)
+    svc = _node_service(InMemoryEntityRepo({("library", "Book"): _book_schema()}), repo, hook_registry=hooks)
+    actor = {
+        "user_id": "11111111-1111-4111-8111-111111111111",
+        "primary_group": "22222222-2222-4222-8222-222222222222",
+    }
+    hidden = svc.create("library", "Book", {"name": "Hidden"}, actor=actor)
+    for node in repo.by_module["library"]:
+        node["perm"] = _full_perm(False, False, False)
+    hooks.register("before_query", lambda context: context.add_required_filter({"name": {"neq": "Hidden"}}), module="library")
+    created = svc.create("library", "Book", {"name": "Visible"}, actor=actor)
+    assert hidden["position"] == 1024
+    assert created["position"] == 2048
+    patched = svc.patch("library", created["id"], {"name": "Updated", "position": 123}, actor=actor)
+    assert patched["position"] == 2048
+
+
+def test_append_rebalances_only_after_validation_and_preserves_sibling_mdate():
+    repo = InMemoryNodeRepo()
+    svc = _node_service(InMemoryEntityRepo({("library", "Book"): _book_schema()}), repo)
+    actor = {
+        "user_id": "11111111-1111-4111-8111-111111111111",
+        "primary_group": "22222222-2222-4222-8222-222222222222",
+    }
+    first = svc.create("library", "Book", {"name": "First"}, actor=actor)
+    repo.by_module["library"][0]["position"] = MAX_POSITION
+    before = copy.deepcopy(repo.by_module["library"])
+    with pytest.raises(DocumentValidationError):
+        svc.create("library", "Book", {"name": 123}, actor=actor)
+    assert repo.by_module["library"] == before
+    second = svc.create("library", "Book", {"name": "Second"}, actor=actor)
+    stored_first = repo.find_by_id("library", first["id"])
+    assert stored_first["position"] == 1024
+    assert stored_first["mdate"] == first["mdate"]
+    assert second["position"] == 2048
+
+
+def test_append_plan_ignores_deleted_siblings_and_other_parents():
+    repo = InMemoryNodeRepo({"library": [
+        {"id": "active", "parent": None, "deleted": False, "position": -1024},
+        {"id": "deleted", "parent": None, "deleted": True, "position": MAX_POSITION},
+        {"id": "other-parent", "parent": "folder", "deleted": False, "position": MAX_POSITION},
+    ]})
+    assert plan_append_position(repo, "library", None) == (0, [])
+    assert plan_append_position(repo, "library", "empty") == (1024, [])
+
+
+@pytest.mark.parametrize("value,valid", [
+    (MIN_POSITION, True), (MAX_POSITION, True), (0, True),
+    (MIN_POSITION - 1, False), (MAX_POSITION + 1, False), (True, False), (1.5, False), (None, False),
+])
+def test_system_position_schema_enforces_safe_integer_range(value, valid):
+    schema = build_effective_node_schema(_book_schema())["properties"]["position"]
+    assert Draft7Validator(schema).is_valid(value) is valid
 
 
 def test_create_root_node_rejects_entity_not_allowed_in_module_root():
@@ -1735,6 +1843,7 @@ def test_patch_updates_node_and_ignores_system_fields():
             "entity": "Hack",
             "deleted": True,
             "depth": 100,
+            "position": None,
             "ancestors": ["x"],
             "cdate": "2030-01-01T00:00:00Z",
             "mdate": "2030-01-01T00:00:00Z",
@@ -1746,6 +1855,7 @@ def test_patch_updates_node_and_ignores_system_fields():
     assert patched["deleted"] is False
     assert patched["cdate"] == "2020-01-01T00:00:00Z"
     assert patched["depth"] == 0
+    assert patched["position"] == POSITION_STEP
     assert patched["ancestors"] == []
     assert patched["name"] == "New"
     assert patched["mdate"] != "2020-01-01T00:00:00Z"
@@ -2527,6 +2637,8 @@ def test_patch_move_rewrites_subtree_hierarchy():
     assert patched["ancestors"] == []
     assert moved_child["depth"] == 1
     assert moved_child["ancestors"] == [moving_id]
+    assert patched["position"] == 2 * POSITION_STEP
+    assert moved_child["position"] == POSITION_STEP
 
 
 def test_patch_move_denies_when_no_p_on_new_parent():

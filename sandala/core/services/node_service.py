@@ -40,6 +40,7 @@ from sandala.core.errors import (
     RootCreateForbiddenError,
     ValidationError,
 )
+from sandala.core.node_position import plan_append_position
 from sandala.core.query_builder import QueryBuilder
 from sandala.core.query.acl_filter import build_node_permission_filter
 from sandala.core.query.schema_utils import unwrap_nullable
@@ -160,10 +161,13 @@ class NodeService:
         candidate["parent"] = parent_id
         candidate["depth"] = depth
         candidate["ancestors"] = ancestors
+        candidate["position"], position_updates = plan_append_position(self._node_repo, module, parent_id)
 
         self._validate_node_candidate(candidate, entity_schema)
         _remove_transient_password_values(candidate, entity_schema)
 
+        if position_updates:
+            self._node_repo.bulk_update_fields(module, position_updates)
         created = self._node_repo.insert_node(module, candidate)
         if created is None:
             if self._node_repo.find_by_id(module, node_id) is not None:
@@ -335,7 +339,7 @@ class NodeService:
 
         candidate = deepcopy(current)
         for key, value in hook_payload.items():
-            if key in {"id", "entity", "ancestors", "depth", "deleted", "cdate", "mdate"}:
+            if key in {"id", "entity", "position", "ancestors", "depth", "deleted", "cdate", "mdate"}:
                 continue
             candidate[key] = value
 
@@ -345,6 +349,7 @@ class NodeService:
         old_parent = current.get("parent")
         new_parent = candidate.get("parent")
         parent_changed = new_parent != old_parent
+        position_updates = []
 
         if parent_changed:
             if new_parent == node_id:
@@ -373,6 +378,7 @@ class NodeService:
             )
             candidate["depth"] = new_depth
             candidate["ancestors"] = new_ancestors
+            candidate["position"], position_updates = plan_append_position(self._node_repo, module, new_parent)
 
         candidate["id"] = node_id
         candidate["entity"] = entity
@@ -384,6 +390,8 @@ class NodeService:
         self._validate_node_candidate(candidate, entity_schema)
         _remove_transient_password_values(candidate, entity_schema)
 
+        if position_updates:
+            self._node_repo.bulk_update_fields(module, position_updates)
         updated = self._node_repo.replace_node(module, candidate)
         if updated is None:
             raise ConflictError("Node violates a unique index constraint")
@@ -991,6 +999,7 @@ class NodeService:
                 "id",
                 "entity",
                 "parent",
+                "position",
                 "owner",
                 "group",
                 "perm",

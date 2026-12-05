@@ -96,7 +96,7 @@ length of `ancestors`; the virtual root is not counted.
 
 Clients may supply their own UUID as `id` when creating a node; otherwise,
 Sandala generates one. A node's `id` and `entity` cannot be changed after
-creation. Sandala maintains `ancestors`, `depth`, `deleted`, `cdate`, and
+creation. Sandala maintains `position`, `ancestors`, `depth`, `deleted`, `cdate`, and
 `mdate` rather than accepting client-supplied values for them.
 
 ## The built-in users module

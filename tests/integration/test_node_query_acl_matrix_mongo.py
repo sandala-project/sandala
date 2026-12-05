@@ -355,6 +355,7 @@ def _node(node_id: str, entity: str, now: str, *, owner: str, group: str, perm: 
         "id": node_id,
         "entity": entity,
         "parent": None,
+        "position": 1024,
         "owner": owner,
         "group": group,
         "perm": perm,

@@ -29,9 +29,26 @@ class NodeRepository:
             name="sandala_entity_deleted_id",
         )
         collection.create_index(
-            [("parent", 1), ("deleted", 1), ("_id", 1)],
-            name="sandala_parent_deleted_id",
+            [("parent", 1), ("deleted", 1), ("position", 1), ("_id", 1)],
+            name="sandala_parent_deleted_position_id",
         )
+
+    def find_sibling_positions(
+        self,
+        module: str,
+        parent_id: str | None,
+        *,
+        descending: bool = False,
+        limit: int | None = None,
+    ) -> list[dict]:
+        direction = -1 if descending else 1
+        cursor = self.collection(module).find(
+            {"parent": parent_id, "deleted": False},
+            {"_id": 0, "id": 1, "position": 1},
+        ).sort([("position", direction), ("_id", direction)])
+        if limit is not None:
+            cursor = cursor.limit(limit)
+        return list(cursor)
 
     def count_active_in_module(self, module: str) -> int:
         return self.collection(module).count_documents({"deleted": False})

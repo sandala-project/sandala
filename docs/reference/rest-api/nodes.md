@@ -415,7 +415,8 @@ must name an entity schema in the module:
 If `id` is omitted, Sandala generates a UUID. If supplied, it must be a unique
 UUID string in this module. Sandala sets
 `deleted`, `cdate`, and `mdate`; it derives `depth` and `ancestors` from
-`parent`; and it ignores a caller-supplied value for those managed fields.
+`parent` and assigns `position` after the last active sibling. Caller-supplied
+values for these managed fields are ignored.
 
 If valid `owner`, `group`, or `perm` values are absent, Sandala supplies the
 current actor's user ID, primary group, and the entity's
@@ -453,7 +454,7 @@ submitted user field must also be writable to that actor. The PATCH merges
 top-level fields into the current node; supplying an `Object` field replaces
 that whole object, rather than recursively merging its children.
 
-`id`, `entity`, `ancestors`, `depth`, `deleted`, `cdate`, and `mdate` in the
+`id`, `entity`, `position`, `ancestors`, `depth`, `deleted`, `cdate`, and `mdate` in the
 payload are ignored. An ordinary PATCH cannot change `owner`, `group`, or
 `perm`: a changed value is rejected with
 `acl_fields_not_allowed_in_node_patch`. Use the dedicated ACL endpoint below.
@@ -462,6 +463,9 @@ Changing `parent` moves the node. Sandala applies the same active-parent,
 populate-permission, allowed-child, root, and cycle checks as create. It
 recomputes the moved node's hierarchy and updates `depth` and `ancestors` for
 all descendants, including soft-deleted descendants.
+The moved node receives a `position` after the last active sibling under its
+new parent. Other edits preserve its position; descendants keep their own
+positions.
 
 ### Protection of ACL-hidden links
 

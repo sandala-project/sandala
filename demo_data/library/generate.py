@@ -5,6 +5,7 @@ from random import Random
 from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
+from sandala.core.node_position import POSITION_STEP
 from sandala.core.time_utils import utc_now_iso
 
 from .source import builtin_records
@@ -154,6 +155,11 @@ def generate_dataset(*, book_count: int = 1200, seed: int = 20260712, records: l
     nodes.extend(publisher_rooted)
     nodes.extend(subject_rooted)
     nodes.extend(language_rooted)
+    sibling_positions: dict[str | None, int] = defaultdict(int)
+    for document in nodes:
+        parent = document["parent"]
+        sibling_positions[parent] += POSITION_STEP
+        document["position"] = sibling_positions[parent]
     return {"CatalogFolder": folders, "Book": books, "Author": author_rooted, "Publisher": publisher_rooted, "Subject": subject_rooted, "Language": language_rooted, "_all": nodes}
 
 

@@ -54,7 +54,7 @@ def test_ensure_module_indexes_creates_base_indexes():
     assert database["library"].index_calls == [
         ("id", {"name": "sandala_id_unique", "unique": True}),
         ([("entity", 1), ("deleted", 1), ("_id", 1)], {"name": "sandala_entity_deleted_id"}),
-        ([("parent", 1), ("deleted", 1), ("_id", 1)], {"name": "sandala_parent_deleted_id"}),
+        ([("parent", 1), ("deleted", 1), ("position", 1), ("_id", 1)], {"name": "sandala_parent_deleted_position_id"}),
     ]
 
 
@@ -64,6 +64,35 @@ def test_insert_node_returns_none_for_duplicate_id():
     database["library"].duplicate_on_insert = True
 
     assert repository.insert_node("library", {"id": "node-1"}) is None
+
+
+@pytest.mark.parametrize("descending,limit", [(False, None), (True, 1)])
+def test_find_sibling_positions_reads_active_siblings_in_stable_order(monkeypatch, descending, limit):
+    database = FakeDatabase()
+    repository = NodeRepository(database)
+    calls = []
+    class Cursor:
+        def sort(self, keys):
+            calls.append(("sort", keys))
+            return self
+        def limit(self, value):
+            calls.append(("limit", value))
+            return self
+        def __iter__(self):
+            return iter([{"id": "node-1", "position": 1024}])
+    def find(query, projection):
+        calls.append(("find", query, projection))
+        return Cursor()
+    monkeypatch.setattr(database["library"], "find", find, raising=False)
+    assert repository.find_sibling_positions("library", None, descending=descending, limit=limit) == [
+        {"id": "node-1", "position": 1024},
+    ]
+    direction = -1 if descending else 1
+    assert calls == [
+        ("find", {"parent": None, "deleted": False}, {"_id": 0, "id": 1, "position": 1}),
+        ("sort", [("position", direction), ("_id", direction)]),
+        *([("limit", limit)] if limit is not None else []),
+    ]
 
 
 def test_replace_node_returns_none_for_duplicate_key():

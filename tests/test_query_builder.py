@@ -1470,7 +1470,7 @@ def test_nullable_array_object_items_support_link_descent_and_visibility():
 def _schema_with_hidden_container_fields(container_type, nullable):
     schema = _book_schema_with_visible_object_hidden_nested()
     field = schema["properties"]["profile"]
-    for name in ("id", "entity", "parent", "ancestors", "depth", "deleted", "cdate", "mdate"):
+    for name in ("id", "entity", "parent", "position", "ancestors", "depth", "deleted", "cdate", "mdate"):
         field["properties"][name] = {
             "type": "string", "x-meta": {
                 "semantic-type": "String", "visibility-mode": "none", "write-mode": "none",
@@ -1495,7 +1495,7 @@ def test_container_projection_excludes_hidden_children_including_system_field_na
     pipeline = qb.build("library", {"project": project})
 
     assert pipeline[-1] == {"$unset": sorted(f"profile.{name}" for name in (
-        "secret", "id", "entity", "parent", "ancestors", "depth", "deleted", "cdate", "mdate",
+        "secret", "id", "entity", "parent", "position", "ancestors", "depth", "deleted", "cdate", "mdate",
     ))}
     assert not any("$lookup" in stage for stage in pipeline)
 

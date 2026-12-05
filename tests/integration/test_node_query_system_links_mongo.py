@@ -649,6 +649,7 @@ def _node(
         "depth": depth,
         "ancestors": ancestors or [],
         "deleted": deleted,
+        "position": 1024,
         "cdate": now,
         "mdate": now,
         **fields,

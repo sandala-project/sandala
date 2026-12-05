@@ -20,6 +20,7 @@ from sandala.core.errors import (
     UserGroupNotFoundError,
     ValidationError,
 )
+from sandala.core.node_position import POSITION_STEP
 from sandala.core.services.node_hooks import NodeHookContext
 from sandala.core.security import SecurityService
 from sandala.core.users.bootstrap import ensure_users_module
@@ -60,6 +61,8 @@ class InMemoryCollection:
 class InMemoryNodeRepo:
     def __init__(self, users_docs: list[dict[str, Any]] | None = None):
         self.users_collection = InMemoryCollection(users_docs)
+        for index, doc in enumerate(self.users_collection.docs, start=1):
+            doc.setdefault("position", index * POSITION_STEP)
         self.indexed_modules: list[str] = []
 
     def ensure_module_indexes(self, module: str) -> None:
@@ -75,6 +78,14 @@ class InMemoryNodeRepo:
     def insert_node(self, module: str, node: dict[str, Any]) -> dict[str, Any]:
         self.collection(module).insert_one(node)
         return dict(node)
+
+    def find_sibling_positions(self, module, parent_id, *, descending=False, limit=None):
+        siblings = [
+            doc for doc in self.collection(module).docs
+            if doc.get("parent") == parent_id and doc.get("deleted") is False
+        ]
+        siblings.sort(key=lambda doc: doc["position"], reverse=descending)
+        return siblings if limit is None else siblings[:limit]
 
 
 class StubEntityService:
@@ -1411,6 +1422,7 @@ def test_ensure_users_module_bootstrap_sets_system_acl_and_hashes_password():
     assert group_node["group"] == group_node["id"]
     assert isinstance(group_node.get("perm"), dict)
     assert group_node["depth"] == 0
+    assert group_node["position"] == 2 * POSITION_STEP
     assert group_node["ancestors"] == []
     assert group_node["deleted"] is False
 
@@ -1418,6 +1430,7 @@ def test_ensure_users_module_bootstrap_sets_system_acl_and_hashes_password():
     assert user_node["group"] == group_node["id"]
     assert isinstance(user_node.get("perm"), dict)
     assert user_node["depth"] == 0
+    assert user_node["position"] == POSITION_STEP
     assert user_node["ancestors"] == []
     assert user_node["deleted"] is False
     assert isinstance(user_node.get("password_hash"), str)

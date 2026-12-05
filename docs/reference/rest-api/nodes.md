@@ -744,6 +744,7 @@ many sort fields, or an unsupported combination of values or operations
 | `400` | `document_validation_failed` | The resulting ACL does not match the effective entity schema. `details.field_errors` identifies schema validation failures. |
 | `400` | `validation_error` | The actor lacks write permission on a node affected by the operation, or another built-in node invariant is invalid. |
 | `404` | `not_found` | The root node is missing or soft-deleted, an affected node disappears during the operation, or an affected node has no available entity schema. |
+| `409` | `conflict` | The write violates a unique index on the module collection. |
 
 ### Patch node position
 
@@ -757,7 +758,7 @@ many sort fields, or an unsupported combination of values or operations
 | `400` | `document_validation_failed` | The resulting node does not match its effective entity schema. |
 | `400` | `validation_error` | The actor lacks `w` on the node, or stored position metadata is invalid. |
 | `404` | `not_found` | The node or its entity schema is unavailable, or the final response read cannot return the node. |
-| `409` | `conflict` | The sibling group cannot fit in the supported position range. |
+| `409` | `conflict` | The write violates a unique index on the module collection, or the sibling group cannot fit in the supported position range. |
 
 ### Delete a node
 

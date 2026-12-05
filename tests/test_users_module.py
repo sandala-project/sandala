@@ -7,6 +7,7 @@ import pytest
 from sandala.core.errors import (
     AnonymousRegistrationDisabledError,
     AuthorizationError,
+    ConflictError,
     DefaultGroupDeletionForbiddenError,
     DefaultGroupNotFoundError,
     EmailAlreadyExistsError,
@@ -20,7 +21,7 @@ from sandala.core.errors import (
     UserGroupNotFoundError,
     ValidationError,
 )
-from sandala.core.node_position import POSITION_STEP
+from sandala.core.node_position import MAX_POSITION, POSITION_STEP
 from sandala.core.services.node_hooks import NodeHookContext
 from sandala.core.security import SecurityService
 from sandala.core.users.bootstrap import ensure_users_module
@@ -1395,6 +1396,22 @@ def test_ensure_users_module_bootstrap_does_not_require_root_password_after_init
     users = [d for d in node_repo.collection("users").docs if d.get("entity") == "user" and not d.get("deleted")]
     assert len(groups) == 1
     assert len(users) == 1
+
+
+@pytest.mark.parametrize("missing_entity", ["user", "group"])
+def test_bootstrap_position_conflict_aborts_missing_identity_creation(missing_entity, monkeypatch):
+    module_repo = StubModuleRepo()
+    entity_service = StubEntityService()
+    node_repo = InMemoryNodeRepo()
+    config = {"ROOT_USERNAME": "admin", "ROOT_PASSWORD": "Admin123!", "DEFAULT_GROUP_GROUPNAME": "default"}
+    ensure_users_module(module_repo, entity_service, node_repo, config=config)
+    node_repo.users_collection.docs = [doc for doc in node_repo.users_collection.docs if doc["entity"] != missing_entity]
+    node_repo.users_collection.docs[0]["position"] = MAX_POSITION
+    before = [dict(doc) for doc in node_repo.users_collection.docs]
+    monkeypatch.setattr(node_repo, "bulk_update_fields", lambda module, updates: None, raising=False)
+    with pytest.raises(ConflictError):
+        ensure_users_module(module_repo, entity_service, node_repo, config=config)
+    assert node_repo.users_collection.docs == before
 
 
 def test_ensure_users_module_bootstrap_sets_system_acl_and_hashes_password():

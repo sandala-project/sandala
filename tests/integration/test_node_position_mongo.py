@@ -6,7 +6,7 @@ import pytest
 from flask import Flask
 
 from sandala.api.routes_node import register_node_routes
-from sandala.core.errors import NotFoundError, PositionAnchorInvalidError
+from sandala.core.errors import NotFoundError, PositionAnchorInvalidError, ValidationError
 from sandala.core.node_position import MAX_POSITION, MIN_POSITION
 from tests.integration.helpers import mongo_services
 from tests.integration.node_patch_fixtures import node, seed_book_entity, seed_entities
@@ -48,6 +48,29 @@ def test_position_patch_gap_rebalance_and_duplicate_keys(positions, key, anchor,
             assert {k: v for k, v in doc.items() if k not in ignored} == {
                 k: v for k, v in before[doc["id"]].items() if k not in ignored
             }
+
+
+@pytest.mark.integration
+def test_position_anchor_and_neighbor_are_metadata_only_and_preserve_validation():
+    with mongo_services() as (entities, service, repo):
+        seed_entities(entities)
+        ids = _seed(repo, [0, 0, 0, 0])
+        for before, neighbor_index in [(True, 0), (False, 2)]:
+            assert repo.find_position_anchor_and_neighbor("library", None, ids[1], before=before) == (
+                {"id": ids[1], "parent": None, "position": 0},
+                {"id": ids[neighbor_index], "position": 0},
+            )
+        collection = repo.collection("library")
+        for fields in [{"deleted": True}, {"parent": "another-parent"}]:
+            collection.update_one({"id": ids[1]}, {"$set": fields})
+            with pytest.raises(PositionAnchorInvalidError):
+                service.patch_position("library", ids[3], {"before": ids[1]})
+            collection.update_one({"id": ids[1]}, {"$set": {"parent": None, "deleted": False}})
+        collection.update_one({"id": ids[1]}, {"$unset": {"position": ""}})
+        before_documents = list(collection.find())
+        with pytest.raises(ValidationError, match="Stored node position"):
+            service.patch_position("library", ids[3], {"before": ids[1]})
+        assert list(collection.find()) == before_documents
 
 
 @pytest.mark.integration
@@ -132,3 +155,21 @@ def test_position_endpoint_and_hook_validation_errors_leave_data_unchanged():
         assert list(repo.collection("library").find()) == before
         with pytest.raises(NotFoundError):
             service.patch_position("library", "missing", {"before": None})
+
+
+@pytest.mark.integration
+def test_position_unique_index_violation_returns_conflict_instead_of_internal_error():
+    with mongo_services() as (entities, service, repo):
+        seed_entities(entities)
+        ids = _seed(repo, [1024, 1025, 3072, 4096])
+        repo.collection("library").create_index("position", unique=True, name="integrator_unique_position")
+        app = Flask(__name__)
+        register_node_routes(app, service)
+        response = app.test_client().patch(
+            f"/api/v1/nodes/library/{ids[3]}/position/",
+            json={"position": {"before": ids[1]}},
+        )
+        assert response.status_code == 409
+        assert response.get_json() == {
+            "error": "conflict", "error_description": "Node violates a unique index constraint",
+        }

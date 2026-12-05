@@ -118,8 +118,10 @@ Those technical updates run only after candidate validation and change only
 `position`, not sibling timestamps or hooks. Normal appends read just the last
 sibling; they do not load or rewrite the whole group.
 
-For an explicit position change, core reads the requested anchor and its
-adjacent active sibling. The repository breaks equal-position ties by `_id`,
+For an explicit position change, the repository returns the requested anchor's
+ordering metadata and its adjacent active sibling in two projected reads,
+without loading the full anchor document. It keeps the anchor's `_id` internal
+and breaks equal-position ties by that key,
 matching the full sibling snapshot used for a rebalance. Core detects an
 already adjacent node as a logical no-op. Otherwise it chooses an integer
 midpoint, or extends an open end by 1024. An exhausted gap or range causes a
@@ -192,6 +194,13 @@ pipeline from `QueryBuilder`.
 domain conflict. On create it checks whether the requested public ID exists
 to distinguish `NodeIdAlreadyExistsError` from a generic unique-index
 conflict. Ordinary replacement reports a generic conflict.
+
+`bulk_update_fields()` similarly returns `None` when `BulkWriteError` reports
+only duplicate-key errors (code `11000`) without write-concern errors. Core
+turns this outcome into a generic conflict for node operations and bootstrap
+position updates. Other bulk failures propagate unchanged. This classification
+does not make a bulk write transactional: updates completed before a failure
+are not rolled back.
 
 The unique index, not a prior existence check, is the atomic guarantee against
 duplicate node IDs. This handling also covers additional unique indexes an

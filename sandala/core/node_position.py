@@ -48,11 +48,12 @@ def plan_reposition(node_repo, module: str, current: dict, payload: dict) -> tup
     parent_id = current.get("parent")
 
     if anchor_id is not None:
-        anchor = node_repo.find_by_id(module, anchor_id, deleted=False)
-        if anchor is None or anchor_id == current["id"] or anchor.get("parent") != parent_id:
+        if anchor_id == current["id"]:
+            raise PositionAnchorInvalidError()
+        anchor, neighbor = node_repo.find_position_anchor_and_neighbor(module, parent_id, anchor_id, before=before)
+        if anchor is None or anchor.get("parent") != parent_id:
             raise PositionAnchorInvalidError()
         _validate_stored_position(anchor.get("position"))
-        neighbor = node_repo.find_adjacent_sibling(module, parent_id, anchor_id, before=before)
         if neighbor is not None and neighbor["id"] == current["id"]:
             return None, []
         left, right = (neighbor, anchor) if before else (anchor, neighbor)

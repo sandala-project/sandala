@@ -86,6 +86,7 @@ the fields defined by its entity schema, Sandala maintains these system fields:
 | --- | --- | --- |
 | Identity | `id`, `entity` | UUID node identifier and entity name. |
 | Tree | `parent`, `ancestors`, `depth` | Direct parent, complete ancestor path, and number of ancestor nodes. `parent` is `null` for root nodes. |
+| Ordering | `position` | System-managed ordering key among active siblings. |
 | Access | `owner`, `group`, `perm` | Node owner, node group, and read/write/populate ACL. |
 | Lifecycle | `deleted`, `cdate`, `mdate` | Soft-delete state, creation time, and last-modified time. |
 

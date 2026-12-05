@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from jsonschema import Draft7Validator
 
-from sandala.core.errors import ValidationError
+from sandala.core.errors import ConflictError, ValidationError
 from sandala.core.node_position import plan_append_position
 from sandala.core.security import SecurityService
 from sandala.core.time_utils import utc_now_iso
@@ -274,8 +274,8 @@ def _insert_bootstrap_group(
         "groupname": groupname,
         "is_default": True,
     }
-    if position_updates:
-        node_repo.bulk_update_fields(USER_MODULE, position_updates)
+    if position_updates and node_repo.bulk_update_fields(USER_MODULE, position_updates) is None:
+        raise ConflictError("Node violates a unique index constraint")
     return node_repo.insert_node(USER_MODULE, group_node)
 
 
@@ -311,6 +311,6 @@ def _insert_bootstrap_user(
         "role": "superuser",
         "active": True,
     }
-    if position_updates:
-        node_repo.bulk_update_fields(USER_MODULE, position_updates)
+    if position_updates and node_repo.bulk_update_fields(USER_MODULE, position_updates) is None:
+        raise ConflictError("Node violates a unique index constraint")
     return node_repo.insert_node(USER_MODULE, user_node)

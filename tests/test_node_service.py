@@ -102,11 +102,14 @@ class InMemoryNodeRepo:
             siblings = siblings[:limit]
         return [{"id": node["id"], "position": node["position"]} for _, node in siblings]
 
-    def find_adjacent_sibling(self, module, parent_id, anchor_id, *, before):
+    def find_position_anchor_and_neighbor(self, module, parent_id, anchor_id, *, before):
         siblings = self.find_sibling_positions(module, parent_id)
-        index = next(i for i, node in enumerate(siblings) if node["id"] == anchor_id)
+        index = next((i for i, node in enumerate(siblings) if node["id"] == anchor_id), None)
+        if index is None:
+            return None, None
         neighbor_index = index - 1 if before else index + 1
-        return siblings[neighbor_index] if 0 <= neighbor_index < len(siblings) else None
+        neighbor = siblings[neighbor_index] if 0 <= neighbor_index < len(siblings) else None
+        return {**siblings[index], "parent": parent_id}, neighbor
 
     def find_one(self, module, query, projection=None):
         for node in self.by_module.get(module, []):
@@ -736,6 +739,29 @@ def test_patch_position_rejects_invalid_anchor_without_writes(anchor_kind):
     assert repo.by_module == before
 
 
+def test_patch_position_does_not_request_the_full_anchor_node(monkeypatch):
+    service, repo, ids = _position_fixture()
+    full_reads = []
+    original = repo.find_by_id
+    def find_by_id(module, node_id, **kwargs):
+        full_reads.append(node_id)
+        return original(module, node_id, **kwargs)
+    monkeypatch.setattr(repo, "find_by_id", find_by_id)
+    assert service.patch_position("library", ids[3], {"before": ids[1]})["node"]["position"] == 1536
+    assert ids[1] not in full_reads
+
+
+def test_patch_position_validates_anchor_metadata_before_detecting_noop(monkeypatch):
+    service, repo, ids = _position_fixture()
+    monkeypatch.setattr(repo, "find_position_anchor_and_neighbor", lambda *args, **kwargs: (
+        {"id": ids[1], "parent": None}, {"id": ids[0], "position": 1024},
+    ))
+    before = copy.deepcopy(repo.by_module)
+    with pytest.raises(ValidationError, match="Stored node position"):
+        service.patch_position("library", ids[0], {"before": ids[1]})
+    assert repo.by_module == before
+
+
 def test_patch_position_needs_write_on_target_only_and_ignores_read_policies_for_siblings():
     service, repo, ids = _position_fixture()
     nodes = repo.by_module["library"]
@@ -819,6 +845,34 @@ def test_position_candidate_validation_precedes_rebalance_writes():
     before = copy.deepcopy(repo.by_module)
     with pytest.raises(DocumentValidationError):
         service.patch_position("library", ids[3], {"before": ids[1]})
+    assert repo.by_module == before
+
+
+@pytest.mark.parametrize("operation", ["position", "create", "move", "acl"])
+def test_bulk_unique_conflicts_are_domain_conflicts_for_all_writes(operation, monkeypatch):
+    service, repo, ids = _position_fixture()
+    actor = {
+        "role": "superuser",
+        "user_id": "11111111-1111-4111-8111-111111111111",
+        "primary_group": "22222222-2222-4222-8222-222222222222",
+    }
+    if operation == "create":
+        repo.by_module["library"][-1]["position"] = MAX_POSITION
+    elif operation == "move":
+        repo.by_module["library"][2].update(parent=ids[1], depth=1, ancestors=[ids[1]], position=MAX_POSITION)
+    before = copy.deepcopy(repo.by_module)
+    monkeypatch.setattr(repo, "bulk_update_fields", lambda module, updates: None)
+    with pytest.raises(ConflictError) as caught:
+        if operation == "position":
+            service.patch_position("library", ids[3], {"before": ids[1]}, actor=actor)
+        elif operation == "create":
+            service.create("library", "Category", {"name": "New", "perm": _full_perm(True, True, True)}, actor=actor)
+        elif operation == "move":
+            service.patch("library", ids[0], {"parent": ids[1]}, actor=actor)
+        else:
+            service.patch_acl("library", ids[0], {"perm": _full_perm(False, False, False)}, actor=actor)
+    assert type(caught.value) is ConflictError
+    assert caught.value.details is None
     assert repo.by_module == before
 
 

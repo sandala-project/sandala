@@ -167,7 +167,7 @@ class NodeService:
         _remove_transient_password_values(candidate, entity_schema)
 
         if position_updates:
-            self._node_repo.bulk_update_fields(module, position_updates)
+            self._bulk_update_fields_or_conflict(module, position_updates)
         created = self._node_repo.insert_node(module, candidate)
         if created is None:
             if self._node_repo.find_by_id(module, node_id) is not None:
@@ -391,7 +391,7 @@ class NodeService:
         _remove_transient_password_values(candidate, entity_schema)
 
         if position_updates:
-            self._node_repo.bulk_update_fields(module, position_updates)
+            self._bulk_update_fields_or_conflict(module, position_updates)
         updated = self._node_repo.replace_node(module, candidate)
         if updated is None:
             raise ConflictError("Node violates a unique index constraint")
@@ -710,7 +710,7 @@ class NodeService:
         candidate["position"] = position
         candidate["mdate"] = utc_now_iso()
         self._validate_node_candidate(candidate, entity_schema)
-        self._node_repo.bulk_update_fields(module, [
+        self._bulk_update_fields_or_conflict(module, [
             *sibling_updates,
             {"id": node_id, "fields": {"position": position, "mdate": candidate["mdate"]}},
         ])
@@ -817,7 +817,7 @@ class NodeService:
                 }
             )
 
-        self._node_repo.bulk_update_fields(
+        self._bulk_update_fields_or_conflict(
             module,
             [{"id": item["id"], "fields": item["fields"]} for item in prepared],
         )
@@ -899,6 +899,10 @@ class NodeService:
                 )
             )
         return deleted_count
+
+    def _bulk_update_fields_or_conflict(self, module: str, updates: list[dict]) -> None:
+        if self._node_repo.bulk_update_fields(module, updates) is None:
+            raise ConflictError("Node violates a unique index constraint")
 
     def _ensure_descendants_writable(
         self,

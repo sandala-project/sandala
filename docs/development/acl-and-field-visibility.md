@@ -200,15 +200,10 @@ before hook. The service does not rerun them over trusted hook additions,
 allowing a hook to set a field whose write mode is `none`, such as a password
 hash. The complete candidate still undergoes schema validation. The mutable
 `before_create`, `before_patch`, `before_acl_patch`, and `before_position_patch`
-events may change the actor used by subsequent checks
-and defaults; they cannot retroactively authorize a client operation rejected
+events may change the actor used by subsequent checks and defaults; they cannot
+retroactively authorize a client operation rejected
 before the hook. The actor and mutation contract is defined in
 [Node hooks](../reference/node-hooks.md#payload-and-actor-changes).
-
-Reordering siblings checks `w` on the reordered node only. It does not require
-`p` on the parent or access to the anchor and other siblings. The internal
-ordering calculation includes all active siblings regardless of read ACL or
-query-hook restrictions; only the response goes through the ordinary read path.
 
 Query hooks have a different boundary. Their actor copy does not replace the
 actor used to authorize the query. A required filter may inspect fields hidden

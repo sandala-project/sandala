@@ -109,27 +109,11 @@ The compound indexes can narrow a selection even when a different requested
 sort requires separate sorting. They do not provide every possible sort
 order. There is no built-in `ancestors` index.
 
-On creation or a parent change, core plans an append with integer position
-keys spaced by 1024. The repository reads only sibling IDs and positions,
-without applying public read hooks or ACL: hidden siblings still participate
-in ordering. If appending would exceed the JavaScript-safe integer range,
-core plans a renumbering of the active sibling group in its existing order.
-Those technical updates run only after candidate validation and change only
-`position`, not sibling timestamps or hooks. Normal appends read just the last
-sibling; they do not load or rewrite the whole group.
-
-For an explicit position change, the repository returns the requested anchor's
-ordering metadata and its adjacent active sibling in two projected reads,
-without loading the full anchor document. It keeps the anchor's `_id` internal
-and breaks equal-position ties by that key,
-matching the full sibling snapshot used for a rebalance. Core detects an
-already adjacent node as a logical no-op. Otherwise it chooses an integer
-midpoint, or extends an open end by 1024. An exhausted gap or range causes a
-renumbering of the group in the requested order. Only the logically reordered
-node receives a new `mdate` and position hooks; other position updates are
-technical. The operation uses targeted `$set` updates rather than replacing
-sibling documents. It does not provide transaction or concurrent-reordering
-guarantees.
+Sibling-order reads project only ordering metadata, sorted by `position` and
+`_id`. Appends read the last active sibling; reordering reads an anchor and
+its neighbor. Only renumbering loads the full sibling group. Core plans and
+validates the keys; the repository applies targeted `$set` updates. See
+[Specialized node writes](request-lifecycle.md#specialized-node-writes).
 
 The `sandala_` prefix identifies the built-in module and identity indexes.
 Integrators can add workload-specific MongoDB indexes directly; keep those

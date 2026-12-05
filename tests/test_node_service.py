@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+from random import Random
 from typing import Any
 
 import pytest
@@ -13,7 +14,10 @@ from sandala.core.errors import (
     FieldWriteForbiddenError,
     NodeIdAlreadyExistsError,
     NotFoundError,
+    PositionAnchorInvalidError,
+    PositionPatchPayloadInvalidError,
     QueryValidationError,
+    RequestBodyInvalidError,
     ValidationError,
 )
 from sandala.core.node_position import MAX_POSITION, MIN_POSITION, POSITION_STEP, plan_append_position
@@ -97,6 +101,12 @@ class InMemoryNodeRepo:
         if limit is not None:
             siblings = siblings[:limit]
         return [{"id": node["id"], "position": node["position"]} for _, node in siblings]
+
+    def find_adjacent_sibling(self, module, parent_id, anchor_id, *, before):
+        siblings = self.find_sibling_positions(module, parent_id)
+        index = next(i for i, node in enumerate(siblings) if node["id"] == anchor_id)
+        neighbor_index = index - 1 if before else index + 1
+        return siblings[neighbor_index] if 0 <= neighbor_index < len(siblings) else None
 
     def find_one(self, module, query, projection=None):
         for node in self.by_module.get(module, []):
@@ -615,6 +625,201 @@ def test_append_plan_ignores_deleted_siblings_and_other_parents():
 def test_system_position_schema_enforces_safe_integer_range(value, valid):
     schema = build_effective_node_schema(_book_schema())["properties"]["position"]
     assert Draft7Validator(schema).is_valid(value) is valid
+
+
+def _position_fixture(positions=(1024, 2048, 3072, 4096)):
+    ids = [f"60000000-0000-4600-8600-{index:012d}" for index in range(len(positions))]
+    repo = InMemoryNodeRepo({"library": [
+        {
+            "id": node_id, "entity": "Category", "name": str(index),
+            "parent": None, "position": position, "depth": 0, "ancestors": [],
+            "deleted": False, "cdate": "2020-01-01T00:00:00Z", "mdate": "2020-01-01T00:00:00Z",
+        }
+        for index, (node_id, position) in enumerate(zip(ids, positions))
+    ]})
+    service = _node_service(InMemoryEntityRepo({("library", "Category"): _category_schema()}), repo)
+    return service, repo, ids
+
+
+@pytest.mark.parametrize("moving,key,anchor,order,position", [
+    (3, "before", 1, [0, 3, 1, 2], 1536),
+    (0, "after", 2, [1, 2, 0, 3], 3584),
+    (3, "after", None, [3, 0, 1, 2], 0),
+    (0, "before", None, [1, 2, 3, 0], 5120),
+    (2, "before", 0, [2, 0, 1, 3], 0),
+    (1, "after", 3, [0, 2, 3, 1], 5120),
+])
+def test_patch_position_uses_gap_without_changing_other_nodes(moving, key, anchor, order, position):
+    service, repo, ids = _position_fixture()
+    before = copy.deepcopy(repo.by_module["library"])
+    result = service.patch_position("library", ids[moving], {key: ids[anchor] if anchor is not None else None})
+    assert result["updated_count"] == 1
+    assert result["node"]["position"] == position
+    assert [item["id"] for item in repo.find_sibling_positions("library", None)] == [ids[i] for i in order]
+    for old, new in zip(before, repo.by_module["library"]):
+        if old["id"] != ids[moving]:
+            assert old == new
+        else:
+            assert new["mdate"] != old["mdate"]
+            assert {k: v for k, v in new.items() if k not in {"position", "mdate"}} == {
+                k: v for k, v in old.items() if k not in {"position", "mdate"}
+            }
+
+
+@pytest.mark.parametrize("moving,key,anchor", [(0, "after", None), (3, "before", None), (1, "after", 0), (1, "before", 2)])
+def test_patch_position_noop_runs_only_before_hook(moving, key, anchor):
+    service, repo, ids = _position_fixture()
+    calls = []
+    service.hooks.register("before_position_patch", lambda context: calls.append(context.event))
+    service.hooks.register("after_position_patch", lambda context: calls.append(context.event))
+    before = copy.deepcopy(repo.by_module)
+    result = service.patch_position("library", ids[moving], {key: ids[anchor] if anchor is not None else None})
+    assert result["updated_count"] == 0
+    assert repo.by_module == before
+    assert calls == ["before_position_patch"]
+
+
+@pytest.mark.parametrize("positions,moving,key,anchor,order", [
+    ((1024, 1025, 4096, 8192), 3, "before", 1, [0, 3, 1, 2]),
+    ((0, 0, 0, 0), 3, "before", 1, [0, 3, 1, 2]),
+    ((MIN_POSITION, -1024, 0, 1024), 3, "after", None, [3, 0, 1, 2]),
+    ((0, 1024, 2048, MAX_POSITION), 0, "before", None, [1, 2, 3, 0]),
+])
+def test_patch_position_rebalance_preserves_other_data_and_dispatches_no_sibling_hooks(positions, moving, key, anchor, order):
+    service, repo, ids = _position_fixture(positions)
+    calls = []
+    for event in ("before_position_patch", "after_position_patch", "before_patch", "after_patch"):
+        service.hooks.register(event, lambda context: calls.append((context.event, context.node_id)))
+    before = {node["id"]: copy.deepcopy(node) for node in repo.by_module["library"]}
+    result = service.patch_position("library", ids[moving], {key: ids[anchor] if anchor is not None else None})
+    assert result["updated_count"] == 1
+    assert repo.find_sibling_positions("library", None) == [
+        {"id": ids[index], "position": (i + 1) * POSITION_STEP} for i, index in enumerate(order)
+    ]
+    assert calls == [("before_position_patch", ids[moving]), ("after_position_patch", ids[moving])]
+    for node in repo.by_module["library"]:
+        ignored = {"position", "mdate"} if node["id"] == ids[moving] else {"position"}
+        assert {k: v for k, v in node.items() if k not in ignored} == {
+            k: v for k, v in before[node["id"]].items() if k not in ignored
+        }
+
+
+@pytest.mark.parametrize("payload", [{}, {"before": ""}, {"before": False}, {"after": []}, {"after": 1}, {"before": None, "after": None}, {"position": 1}])
+def test_patch_position_rejects_invalid_payload_without_writes(payload):
+    service, repo, ids = _position_fixture()
+    before = copy.deepcopy(repo.by_module)
+    with pytest.raises(PositionPatchPayloadInvalidError):
+        service.patch_position("library", ids[0], payload)
+    assert repo.by_module == before
+
+
+@pytest.mark.parametrize("payload", [None, [], "before"])
+def test_patch_position_requires_object(payload):
+    service, _, ids = _position_fixture()
+    with pytest.raises(RequestBodyInvalidError):
+        service.patch_position("library", ids[0], payload)
+
+
+@pytest.mark.parametrize("anchor_kind", ["self", "missing", "deleted", "other-parent"])
+def test_patch_position_rejects_invalid_anchor_without_writes(anchor_kind):
+    service, repo, ids = _position_fixture()
+    anchor = ids[0] if anchor_kind == "self" else ids[1]
+    if anchor_kind == "missing":
+        anchor = "missing"
+    elif anchor_kind == "deleted":
+        repo.by_module["library"][1]["deleted"] = True
+    elif anchor_kind == "other-parent":
+        repo.by_module["library"][1]["parent"] = "another-parent"
+    before = copy.deepcopy(repo.by_module)
+    with pytest.raises(PositionAnchorInvalidError):
+        service.patch_position("library", ids[0], {"before": anchor})
+    assert repo.by_module == before
+
+
+def test_patch_position_needs_write_on_target_only_and_ignores_read_policies_for_siblings():
+    service, repo, ids = _position_fixture()
+    nodes = repo.by_module["library"]
+    parent = copy.deepcopy(nodes[0])
+    parent.update(id="70000000-0000-4700-8700-000000000000", perm=_full_perm(False, False, False))
+    for node in nodes:
+        node.update(parent=parent["id"], depth=1, ancestors=[parent["id"]], perm=_full_perm(False, False, False))
+    nodes[3]["perm"] = _full_perm(True, True, True, p=False)
+    nodes.append(parent)
+    service.hooks.register("before_query", lambda context: context.add_required_filter({"id": ids[3]}), module="library")
+    result = service.patch_position("library", ids[3], {"before": ids[1]})
+    assert result["node"]["position"] == 1536
+    assert result["node"]["parent"] == parent["id"]
+    before = copy.deepcopy(repo.by_module)
+    with pytest.raises(ValidationError, match="Write to node"):
+        service.patch_position("library", ids[0], {"before": None})
+    assert repo.by_module == before
+
+
+def test_patch_position_consumes_before_hook_changes_and_provides_isolated_after_snapshots():
+    service, repo, ids = _position_fixture()
+    actor = {"role": "all"}
+    seen = []
+    def before(context):
+        assert context.current["id"] == ids[3]
+        context.current["name"] = "not saved"
+        context.payload.clear()
+        context.payload["after"] = None
+        context.actor = {"role": "superuser"}
+    def after(context):
+        seen.append((context.actor, context.effective_actor, context.payload, context.candidate["position"], context.result["position"]))
+        context.result["name"] = "not returned"
+    service.hooks.register("before_position_patch", before)
+    service.hooks.register("after_position_patch", after)
+    result = service.patch_position("library", ids[3], {"before": ids[1]}, actor=actor)
+    assert seen == [(actor, {"role": "superuser"}, {"after": None}, 0, 0)]
+    assert result["node"]["name"] == "3"
+    assert actor == {"role": "all"}
+
+
+def test_patch_position_revalidates_hook_payload_before_any_rebalance():
+    service, repo, ids = _position_fixture((0, 0, 0, 0))
+    service.hooks.register("before_position_patch", lambda context: context.payload.update(position=42))
+    before = copy.deepcopy(repo.by_module)
+    with pytest.raises(PositionPatchPayloadInvalidError):
+        service.patch_position("library", ids[3], {"before": ids[1]})
+    assert repo.by_module == before
+
+
+def test_patch_position_matches_list_reordering_for_varied_keys():
+    rng = Random(42)
+    for _ in range(100):
+        positions = sorted(rng.choices(range(-20, 21), k=6))
+        service, repo, ids = _position_fixture(positions)
+        moving = rng.choice(ids)
+        anchor = rng.choice([None, *[node_id for node_id in ids if node_id != moving]])
+        key = rng.choice(["before", "after"])
+        expected = [node_id for node_id in ids if node_id != moving]
+        index = (len(expected) if key == "before" else 0) if anchor is None else expected.index(anchor) + (key == "after")
+        expected.insert(index, moving)
+        result = service.patch_position("library", moving, {key: anchor})
+        assert [doc["id"] for doc in repo.find_sibling_positions("library", None)] == expected
+        assert result["updated_count"] == (expected != ids)
+
+
+@pytest.mark.parametrize("event", ["before_position_patch", "after_position_patch"])
+def test_position_hook_failure_timing_follows_storage(event):
+    service, repo, ids = _position_fixture((0, 0, 0, 0))
+    def reject(context):
+        raise ValidationError("Hook rejected operation")
+    service.hooks.register(event, reject)
+    before = copy.deepcopy(repo.by_module)
+    with pytest.raises(ValidationError, match="Hook rejected"):
+        service.patch_position("library", ids[3], {"before": ids[1]})
+    assert (repo.by_module == before) is (event == "before_position_patch")
+
+
+def test_position_candidate_validation_precedes_rebalance_writes():
+    service, repo, ids = _position_fixture((0, 0, 0, 0))
+    repo.by_module["library"][3]["name"] = 123
+    before = copy.deepcopy(repo.by_module)
+    with pytest.raises(DocumentValidationError):
+        service.patch_position("library", ids[3], {"before": ids[1]})
+    assert repo.by_module == before
 
 
 def test_create_root_node_rejects_entity_not_allowed_in_module_root():

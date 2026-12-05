@@ -40,7 +40,7 @@ from sandala.core.errors import (
     RootCreateForbiddenError,
     ValidationError,
 )
-from sandala.core.node_position import plan_append_position
+from sandala.core.node_position import plan_append_position, plan_reposition, validate_position_payload
 from sandala.core.query_builder import QueryBuilder
 from sandala.core.query.acl_filter import build_node_permission_filter
 from sandala.core.query.schema_utils import unwrap_nullable
@@ -665,6 +665,73 @@ class NodeService:
                 array_schema=next_array_schema,
                 relative_path=next_relative_path,
             )
+
+    def patch_position(
+        self,
+        module: str,
+        node_id: str,
+        payload: dict[str, Any],
+        *,
+        actor: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        if not isinstance(payload, dict):
+            raise RequestBodyInvalidError("Position payload must be an object")
+        validate_position_payload(payload)
+        current = self._node_repo.find_by_id(module, node_id, deleted=False)
+        if current is None:
+            raise NotFoundError(f"Node '{node_id}' in module '{module}' not found")
+        entity = current.get("entity")
+        if not isinstance(entity, str) or not entity:
+            raise ValidationError(f"Node '{node_id}' in module '{module}' has invalid entity")
+        entity_schema = self._entity_repo.get_schema(module, entity)
+        if entity_schema is None:
+            raise NotFoundError(f"Entity '{entity}' in module '{module}' not found")
+        if not self._can_node_action(current, actor=actor, permission="w"):
+            raise ValidationError(f"Write to node '{node_id}' is not allowed")
+
+        hook_payload = deepcopy(payload)
+        hook_context = NodeHookContext(
+            event="before_position_patch",
+            module=module,
+            entity=entity,
+            node_id=node_id,
+            actor=deepcopy(actor),
+            payload=hook_payload,
+            current=deepcopy(current),
+        )
+        self.hooks.dispatch(hook_context)
+        effective_actor = hook_context.actor
+        position, sibling_updates = plan_reposition(self._node_repo, module, current, hook_payload)
+        if position is None:
+            node = self._get_node_via_query(module, node_id, entity=entity, actor=effective_actor)
+            return {"node": node, "updated_count": 0}
+
+        candidate = deepcopy(current)
+        candidate["position"] = position
+        candidate["mdate"] = utc_now_iso()
+        self._validate_node_candidate(candidate, entity_schema)
+        self._node_repo.bulk_update_fields(module, [
+            *sibling_updates,
+            {"id": node_id, "fields": {"position": position, "mdate": candidate["mdate"]}},
+        ])
+        if self.hooks.has_hooks("after_position_patch", module=module, entity=entity):
+            result = self._node_repo.find_by_id(module, node_id, deleted=False)
+            if result is None:
+                raise NotFoundError(f"Node '{node_id}' in module '{module}' not found")
+            self.hooks.dispatch(NodeHookContext(
+                event="after_position_patch",
+                module=module,
+                entity=entity,
+                node_id=node_id,
+                actor=deepcopy(actor),
+                effective_actor=deepcopy(effective_actor),
+                payload=deepcopy(hook_payload),
+                current=deepcopy(current),
+                candidate=deepcopy(candidate),
+                result=deepcopy(result),
+            ))
+        node = self._get_node_via_query(module, node_id, entity=entity, actor=effective_actor)
+        return {"node": node, "updated_count": 1}
 
     def patch_acl(
         self,

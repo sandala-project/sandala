@@ -16,6 +16,8 @@ NODE_HOOK_EVENTS = {
     "after_patch",
     "before_acl_patch",
     "after_acl_patch",
+    "before_position_patch",
+    "after_position_patch",
     "before_delete",
     "after_delete",
     *QUERY_HOOK_EVENTS,

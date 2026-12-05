@@ -89,6 +89,16 @@ class AclPatchPayloadInvalidError(ParameterInvalidError):
     default_message = "ACL patch payload is invalid"
 
 
+class PositionPatchPayloadInvalidError(ParameterInvalidError):
+    default_code = "position_patch_payload_invalid"
+    default_message = "Position patch must contain exactly one of before or after, with a node ID or null"
+
+
+class PositionAnchorInvalidError(ValidationError):
+    default_code = "position_anchor_invalid"
+    default_message = "Position anchor must be another active node with the same parent"
+
+
 class AssetFileMissingError(ParameterInvalidError):
     default_code = "asset_file_missing"
     default_message = "Uploaded asset file is missing"

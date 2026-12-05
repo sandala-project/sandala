@@ -118,6 +118,17 @@ Those technical updates run only after candidate validation and change only
 `position`, not sibling timestamps or hooks. Normal appends read just the last
 sibling; they do not load or rewrite the whole group.
 
+For an explicit position change, core reads the requested anchor and its
+adjacent active sibling. The repository breaks equal-position ties by `_id`,
+matching the full sibling snapshot used for a rebalance. Core detects an
+already adjacent node as a logical no-op. Otherwise it chooses an integer
+midpoint, or extends an open end by 1024. An exhausted gap or range causes a
+renumbering of the group in the requested order. Only the logically reordered
+node receives a new `mdate` and position hooks; other position updates are
+technical. The operation uses targeted `$set` updates rather than replacing
+sibling documents. It does not provide transaction or concurrent-reordering
+guarantees.
+
 The `sandala_` prefix identifies the built-in module and identity indexes.
 Integrators can add workload-specific MongoDB indexes directly; keep those
 names separate. An extra unique index also introduces a new write constraint,

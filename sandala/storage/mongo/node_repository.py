@@ -50,6 +50,31 @@ class NodeRepository:
             cursor = cursor.limit(limit)
         return list(cursor)
 
+    def find_adjacent_sibling(
+        self, module: str, parent_id: str | None, anchor_id: str, *, before: bool,
+    ) -> dict | None:
+        collection = self.collection(module)
+        anchor = collection.find_one(
+            {"id": anchor_id, "parent": parent_id, "deleted": False},
+            {"_id": 1, "position": 1},
+        )
+        if anchor is None:
+            return None
+        comparison = "$lt" if before else "$gt"
+        direction = -1 if before else 1
+        return collection.find_one(
+            {
+                "parent": parent_id,
+                "deleted": False,
+                "$or": [
+                    {"position": {comparison: anchor["position"]}},
+                    {"position": anchor["position"], "_id": {comparison: anchor["_id"]}},
+                ],
+            },
+            {"_id": 0, "id": 1, "position": 1},
+            sort=[("position", direction), ("_id", direction)],
+        )
+
     def count_active_in_module(self, module: str) -> int:
         return self.collection(module).count_documents({"deleted": False})
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from flask import Flask
 
 from sandala.api.routes_node import register_node_routes
@@ -12,6 +13,8 @@ from sandala.core.errors import (
     FieldWriteForbiddenError,
     NotFoundError,
     ParentNodeNotFoundError,
+    PositionAnchorInvalidError,
+    PositionPatchPayloadInvalidError,
     QueryValidationError,
     ValidationError,
 )
@@ -128,6 +131,41 @@ class StubNodeService:
         if node_id == "descendant-denied":
             raise DescendantWriteForbiddenError()
         return 3
+
+    def patch_position(self, module, node_id, payload, *, actor=None):
+        self.calls.append(("position", module, node_id, payload, actor))
+        if node_id == "missing":
+            raise NotFoundError()
+        if payload.get("before") == "invalid-anchor":
+            raise PositionAnchorInvalidError()
+        if not payload:
+            raise PositionPatchPayloadInvalidError()
+        return {"node": {"id": node_id, "position": 512}, "updated_count": 1}
+
+
+def test_node_api_position_patch_delegates_unwrapped_payload():
+    app = Flask(__name__)
+    service = StubNodeService()
+    register_node_routes(app, service, url_prefix="")
+    response = app.test_client().patch("/nodes/library/book-1/position/", json={"position": {"before": "book-2"}})
+    assert response.status_code == 200
+    assert response.get_json() == {"node": {"id": "book-1", "position": 512}, "updated_count": 1}
+    assert service.calls == [("position", "library", "book-1", {"before": "book-2"}, None)]
+
+
+@pytest.mark.parametrize("node_id,body,status,code", [
+    ("book-1", {}, 400, "request_body_invalid"),
+    ("book-1", {"position": []}, 400, "request_body_invalid"),
+    ("book-1", {"position": {}}, 400, "position_patch_payload_invalid"),
+    ("book-1", {"position": {"before": "invalid-anchor"}}, 400, "position_anchor_invalid"),
+    ("missing", {"position": {"before": None}}, 404, "not_found"),
+])
+def test_node_api_position_patch_uses_standard_error_envelope(node_id, body, status, code):
+    app = Flask(__name__)
+    register_node_routes(app, StubNodeService(), url_prefix="")
+    response = app.test_client().patch(f"/nodes/library/{node_id}/position/", json=body)
+    assert response.status_code == status
+    assert response.get_json()["error"] == code
 
 
 def test_node_api_create_success_and_errors():

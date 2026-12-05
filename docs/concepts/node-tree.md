@@ -65,6 +65,14 @@ so restoring or inspecting historical tree data does not leave stale paths.
 The moved node is positioned after the last active sibling at its destination;
 its descendants retain their positions within their respective sibling groups.
 
+## Ordering siblings
+
+`position` defines order within a sibling group, across entity types.
+The [position operation](../reference/rest-api/nodes.md#patch-node-position)
+places a node before or after another sibling, or at either end of the group,
+without moving it to a different parent. It requires write permission on the
+reordered node only. Ordinary PATCH requests cannot assign a position key.
+
 ## Soft deletion
 
 Deleting a node soft-deletes that node and its entire subtree by setting

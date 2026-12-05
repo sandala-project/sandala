@@ -124,8 +124,9 @@ entity types together. See [Customize node reads](#customize-node-reads).
 ## Choose a write event
 
 Use `before_create` or `before_patch` when a rule must validate or change data
-before it is stored. Use `before_acl_patch` for ACL-specific changes and
-`before_delete` to reject a deletion. After-write events are useful for
+before it is stored. Use `before_acl_patch` for ACL-specific changes,
+`before_position_patch` for changes to sibling order, and `before_delete` to
+reject a deletion. After-write events are useful for
 notifications and other side effects, not for changing the saved node.
 
 Each receives a `NodeHookContext`. The event table and complete field
@@ -244,6 +245,15 @@ Write recursive ACL handlers to be safe for repeated calls. For example, an
 audit event should include `context.node_id` rather than assuming one callback
 per HTTP request. See [Recursive operations](../reference/node-hooks.md#recursive-operations)
 for which nodes receive each event.
+
+### Position patch
+
+Use `before_position_patch` to validate or adjust a requested sibling location,
+and `after_position_patch` for notifications after a logical order change.
+The payload uses `before` or `after`, not a numeric position key. These hooks
+run for the reordered node only, not for siblings whose keys are renumbered.
+See the [position hook contract](../reference/node-hooks.md#payload-and-actor-changes)
+for no-op behavior and the fields available to handlers.
 
 ### Delete
 

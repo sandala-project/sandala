@@ -63,6 +63,14 @@ def patch_node_acl(module: str, node_id: str):
     return jsonify(result)
 
 
+@node_bp.patch("/nodes/<module>/<node_id>/position/")
+def patch_node_position(module: str, node_id: str):
+    service = _service()
+    actor = attach_optional_auth_context()
+    payload = require_wrapped_object("position")
+    return jsonify(service.patch_position(module, node_id, payload, actor=actor))
+
+
 @node_bp.delete("/nodes/<module>/<node_id>/")
 def delete_node(module: str, node_id: str):
     service = _service()

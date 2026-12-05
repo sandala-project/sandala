@@ -69,6 +69,8 @@ have the value `None`.
 | `after_patch` | After the node is saved and any move-related hierarchy updates finish. | `node_id`, `current`, `payload`, `candidate`, `result`, `effective_actor` | None |
 | `before_acl_patch` | After initial write and ACL checks, before the changed ACL is validated and saved. | `node_id`, `current`, `payload` | `payload`, `actor` |
 | `after_acl_patch` | After a changed ACL is saved. | `node_id`, `current`, `payload`, `candidate`, `result`, `effective_actor` | None |
+| `before_position_patch` | After the initial node-write check, before planning and validating the new position. | `node_id`, `current`, `payload` | `payload`, `actor` |
+| `after_position_patch` | After a logical change of sibling order is saved. | `node_id`, `current`, `payload`, `candidate`, `result`, `effective_actor` | None |
 | `before_delete` | After write-access checks, before subtree deletion. | `node_id`, `current` | None |
 | `after_delete` | After subtree deletion. | `node_id`, `current`, `deleted_count` | None |
 
@@ -80,12 +82,12 @@ have the value `None`.
 | `module` | string | The node's module. |
 | `entity` | string | The entity being created, or the current node's entity for other operations. |
 | `node_id` | string or `None` | The affected node ID. In `before_create` it is `None`; the proposed ID is in `payload["id"]`. |
-| `actor` | dictionary or `None` | Initially a snapshot of the caller's actor. The three mutable before events may change it. After-write events receive the original caller's actor. |
-| `effective_actor` | dictionary or `None` | In `after_create`, `after_patch`, and `after_acl_patch`, the actor resulting from the corresponding before handlers. |
-| `payload` | dictionary or `None` | The operation's field payload. It may be changed in `before_create`, `before_patch`, and `before_acl_patch`; the corresponding after events receive a snapshot after those changes. |
-| `current` | dictionary or `None` | The stored node before patch, ACL patch, or deletion. |
-| `candidate` | dictionary or `None` | The completed and validated node prepared for a successful create, patch, or ACL patch. |
-| `result` | dictionary or `None` | A stored-node snapshot after create, patch, or ACL patch. It is not the final read response. |
+| `actor` | dictionary or `None` | Initially a snapshot of the caller's actor. Mutable before events may change it. After-write events receive the original caller's actor. |
+| `effective_actor` | dictionary or `None` | In after events for create, ordinary patch, ACL patch, and position patch, the actor resulting from the corresponding before handlers. |
+| `payload` | dictionary or `None` | The operation's payload. Mutable before events may edit it; corresponding after events receive a snapshot after those changes. |
+| `current` | dictionary or `None` | The stored node before ordinary patch, ACL patch, position patch, or deletion. |
+| `candidate` | dictionary or `None` | The completed and validated node prepared for a successful create or patch operation. |
+| `result` | dictionary or `None` | A stored-node snapshot after create or a patch operation. It is not the final read response. |
 | `deleted_count` | integer or `None` | In `after_delete`, the total count deleted by the original subtree operation, not a per-node count. |
 
 `current`, `candidate`, and `result` are trusted snapshots, not caller-visible
@@ -96,13 +98,14 @@ transform returned data.
 
 ### Payload and actor changes
 
-Only `before_create`, `before_patch`, and `before_acl_patch` may change
-`payload` and `actor`. The payload dictionary is shared with the operation:
+Only `before_create`, `before_patch`, `before_acl_patch`, and
+`before_position_patch` may change `payload` and `actor`. The payload dictionary is shared with the operation:
 edit it in place rather than assigning a replacement to `context.payload`.
-The three events also support replacing `context.actor`.
+These events also support replacing `context.actor`.
 
-Client field-write checks happen before these hooks. A trusted handler can
-therefore fill fields the caller could not submit directly. The resulting
+On create and ordinary patch, client field-write checks happen before the
+corresponding hooks. A trusted handler can therefore fill fields the caller
+could not submit directly. The resulting
 node still passes schema validation and the applicable remaining hierarchy
 and ACL checks. Changing the actor affects checks and defaults performed
 after the handler; it does not undo initial authorization checks.
@@ -117,6 +120,16 @@ The payload has these operation-specific properties:
 - Before ACL patch, only `owner`, `group`, and `perm` may be changed. This
   restriction and the resulting ACL values are checked after the handlers.
   Its after event receives only fields actually saved, including `mdate`.
+- Before position patch, the payload contains exactly one of `before` or
+  `after`, with a sibling ID or `None`, as defined in [Patch node
+  position](rest-api/nodes.md#patch-node-position). Handlers may change the
+  requested location, but cannot submit a numeric key or change other node
+  fields. The payload and anchor are checked again after dispatch. Its after
+  event receives that location payload, not technical sibling updates.
+
+`before_position_patch` runs even when the resulting order is unchanged;
+`after_position_patch` runs only for a logical order change. No position or
+ordinary patch hooks run for siblings renumbered as a technical consequence.
 
 Password inputs remain available in the create and ordinary patch payloads,
 including their after-event snapshots. Their `candidate` and `result`
@@ -150,7 +163,8 @@ Query handlers receive `NodeQueryHookContext`, available from
 
 The events apply to `query()`, `get()`, and `list_entity()`. They also run for
 the final reads that produce the returned node after `create()`, `patch()`,
-and `patch_acl()`. They are read hooks, not write-authorization hooks.
+`patch_acl()`, and `patch_position()`. They are read hooks, not
+write-authorization hooks.
 
 A before hook runs once per resolution path, not once per returned node or
 array item. Reading the same module through several links can therefore

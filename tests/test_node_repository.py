@@ -104,6 +104,27 @@ def test_replace_node_returns_none_for_duplicate_key():
     assert repository.replace_node("library", {"id": "node-1"}) is None
 
 
+@pytest.mark.parametrize("before", [False, True])
+def test_find_adjacent_sibling_uses_position_and_storage_id_for_ties(monkeypatch, before):
+    database = FakeDatabase()
+    calls = []
+    def find_one(query, projection, **kwargs):
+        calls.append((query, projection, kwargs))
+        return {"_id": "storage-id", "position": 1024} if len(calls) == 1 else {"id": "neighbor", "position": 1024}
+    monkeypatch.setattr(database["library"], "find_one", find_one)
+    result = NodeRepository(database).find_adjacent_sibling("library", "parent-id", "anchor-id", before=before)
+    comparison = "$lt" if before else "$gt"
+    direction = -1 if before else 1
+    assert result == {"id": "neighbor", "position": 1024}
+    assert calls == [
+        ({"id": "anchor-id", "parent": "parent-id", "deleted": False}, {"_id": 1, "position": 1}, {}),
+        ({"parent": "parent-id", "deleted": False, "$or": [
+            {"position": {comparison: 1024}},
+            {"position": 1024, "_id": {comparison: "storage-id"}},
+        ]}, {"_id": 0, "id": 1, "position": 1}, {"sort": [("position", direction), ("_id", direction)]}),
+    ]
+
+
 @pytest.mark.parametrize("during_iteration", [False, True])
 @pytest.mark.parametrize("code,message", [
     (2, "Query contains values or operations unsupported by the database"),

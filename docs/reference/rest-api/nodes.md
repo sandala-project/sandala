@@ -552,6 +552,56 @@ The response is `200 OK`:
 
 `node` is the root node after the operation and respects field visibility.
 
+## Patch node position
+
+`PATCH /nodes/{module}/{id}/position/`
+
+This operation changes a node's order among active siblings without changing
+its parent. Siblings may belong to different entities; root nodes form one
+sibling group. The actor needs `w` on the node being reordered, not populate
+permission on its parent or write permission on other siblings.
+
+Send a `position` object containing exactly one of `before` or `after`:
+
+```json
+{
+  "position": {
+    "before": "b0313e66-29a7-40b4-a235-e55f99f66826"
+  }
+}
+```
+
+| Payload | Requested location |
+| --- | --- |
+| `{"before": "<id>"}` | Immediately before that sibling. |
+| `{"after": "<id>"}` | Immediately after that sibling. |
+| `{"before": null}` | After the last active sibling. |
+| `{"after": null}` | Before the first active sibling. |
+
+A non-null anchor must be another active node in the same module with the
+same parent. Read access to that anchor is not required. All active siblings
+participate in ordering, including those hidden from the caller. The numeric
+key is managed by Sandala; clients do not submit a replacement `position`.
+
+The response is `200 OK`:
+
+```json
+{
+  "node": { "id": "…", "entity": "Book", "position": 1536 },
+  "updated_count": 1
+}
+```
+
+`updated_count` is `1` when the requested order changes and `0` when the node
+is already in that location. It does not count technical renumbering of other
+siblings. Only a logical change updates the reordered node's `mdate`; other
+nodes retain their timestamps. Node data, ACL, parentage, and descendant
+positions remain unchanged.
+
+The returned node respects ordinary read restrictions and field visibility;
+links remain stored IDs. To read siblings in this order, query with an
+explicit `sort` of `{"position": "asc"}`.
+
 ## Delete a node
 
 `DELETE /nodes/{module}/{id}/`
@@ -689,6 +739,20 @@ many sort fields, or an unsupported combination of values or operations
 | `400` | `document_validation_failed` | The resulting ACL does not match the effective entity schema. `details.field_errors` identifies schema validation failures. |
 | `400` | `validation_error` | The actor lacks write permission on a node affected by the operation, or another built-in node invariant is invalid. |
 | `404` | `not_found` | The root node is missing or soft-deleted, an affected node disappears during the operation, or an affected node has no available entity schema. |
+
+### Patch node position
+
+`PATCH /nodes/{module}/{id}/position/`
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| `400` | `request_body_invalid` | The JSON body is not an object or does not contain an object in `position`. |
+| `400` | `position_patch_payload_invalid` | The payload does not contain exactly one of `before` or `after`, includes another property, or its value is neither a non-empty node ID string nor `null`. |
+| `400` | `position_anchor_invalid` | The anchor is the node itself, is missing or soft-deleted, or does not share the node's parent in this module. |
+| `400` | `document_validation_failed` | The resulting node does not match its effective entity schema. |
+| `400` | `validation_error` | The actor lacks `w` on the node, or stored position metadata is invalid. |
+| `404` | `not_found` | The node or its entity schema is unavailable, or the final response read cannot return the node. |
+| `409` | `conflict` | The sibling group cannot fit in the supported position range. |
 
 ### Delete a node
 

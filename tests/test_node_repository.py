@@ -53,7 +53,7 @@ def test_ensure_module_indexes_creates_base_indexes():
 
     assert database["library"].index_calls == [
         ("id", {"name": "sandala_id_unique", "unique": True}),
-        ([("entity", 1), ("deleted", 1), ("_id", 1)], {"name": "sandala_entity_deleted_id"}),
+        ([("entity", 1), ("deleted", 1), ("position", 1), ("_id", 1)], {"name": "sandala_entity_deleted_position_id"}),
         ([("parent", 1), ("deleted", 1), ("position", 1), ("_id", 1)], {"name": "sandala_parent_deleted_position_id"}),
     ]
 

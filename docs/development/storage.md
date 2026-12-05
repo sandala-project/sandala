@@ -102,8 +102,8 @@ module's node collection:
 | Name | Keys in order | Purpose |
 | --- | --- | --- |
 | `sandala_id_unique` | `id` ascending, unique | Enforce public ID uniqueness across every entity in the module, including soft-deleted nodes. |
-| `sandala_entity_deleted_id` | `entity`, `deleted`, `_id` ascending | Support entity-scoped active-node selections and their default ordering. |
-| `sandala_parent_deleted_position_id` | `parent`, `deleted`, `position`, `_id` ascending | Support direct-child selections and efficient retrieval of the last active sibling position. |
+| `sandala_entity_deleted_position_id` | `entity`, `deleted`, `position`, `_id` ascending | Support entity-scoped active-node selections and their default ordering. |
+| `sandala_parent_deleted_position_id` | `parent`, `deleted`, `position`, `_id` ascending | Support direct-child selections in default order and efficient retrieval of the last active sibling position. |
 
 The compound indexes can narrow a selection even when a different requested
 sort requires separate sorting. They do not provide every possible sort

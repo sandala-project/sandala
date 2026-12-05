@@ -221,7 +221,7 @@ class QueryBuilder:
         if not isinstance(sort, dict):
             raise QueryValidationError("sort must be an object")
 
-        normalized = dict(sort)
+        normalized = dict(sort) if sort else {"position": "asc"}
         normalized.setdefault("_id", "asc")
         return normalized
 

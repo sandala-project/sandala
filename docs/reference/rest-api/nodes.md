@@ -44,7 +44,7 @@ helpful default resolution.
 | --- | --- | --- | --- |
 | `project` | non-empty array of strings, or `"*"` | endpoint-dependent; see below | Fields to return and links to resolve. |
 | `filter` | object | `{}` | Conditions that select nodes. |
-| `sort` | object | deterministic internal order | Ordered sort paths and directions. |
+| `sort` | object | `position` ascending, with a stable internal tie-breaker | Ordered sort paths and directions. |
 | `limit` | positive integer or `null` | no limit | Maximum number of returned nodes. |
 | `offset` | non-negative integer | `0` | Number of matching nodes to skip. |
 
@@ -299,10 +299,15 @@ appear in the response unless selected by the projection. A terminal link
 path sorts by its stored ID or ID array and follows the same no-mixing rule
 as terminal link filters.
 
-Sandala always produces a deterministic order: without `sort`, it uses a
-stable internal ascending order; with `sort`, it adds a stable internal
-tie-breaker. Pagination with `limit` and `offset` is therefore stable while
-the matching data remains unchanged.
+Without `sort`, or with an empty `sort` object, Sandala orders nodes by
+`position` ascending and adds a stable internal tie-breaker for equal keys.
+A non-empty `sort` replaces this default: Sandala preserves the requested
+criteria and adds the internal tie-breaker, without adding `position`.
+Pagination with `limit` and `offset` is therefore stable while the matching
+data remains unchanged.
+
+`position` is local to a sibling group. A query spanning several parents
+compares those keys across the result; it does not group nodes by parent.
 
 `limit` may be omitted or `null` for no limit; otherwise it is a positive
 integer. `offset` is a non-negative integer and cannot be `null`. Neither
@@ -599,8 +604,8 @@ nodes retain their timestamps. Node data, ACL, parentage, and descendant
 positions remain unchanged.
 
 The returned node respects ordinary read restrictions and field visibility;
-links remain stored IDs. To read siblings in this order, query with an
-explicit `sort` of `{"position": "asc"}`.
+links remain stored IDs. Collection reads use the new order by default;
+an explicit non-empty `sort` overrides it.
 
 ## Delete a node
 

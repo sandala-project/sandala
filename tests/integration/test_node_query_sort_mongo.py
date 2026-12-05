@@ -1,9 +1,47 @@
 from __future__ import annotations
 
 import pytest
+from flask import Flask
 
+from sandala.api.routes_node import register_node_routes
 from tests.integration.helpers import mongo_services
 from tests.integration.query_dataset import seed_query_dataset
+
+
+@pytest.mark.integration
+def test_default_position_order_pagination_and_explicit_sort_are_shared_by_read_endpoints():
+    with mongo_services() as (entity_service, service, repo):
+        ids = seed_query_dataset(entity_service, repo)
+        collection = repo.collection("library")
+        for key, position in [
+            ("book_alpha", 4096), ("book_beta", 2048), ("book_gamma", 2048),
+            ("book_delta", -1024), ("book_deleted", -2048),
+        ]:
+            collection.update_one({"id": ids[key]}, {"$set": {"position": position}})
+        expected = ["delta", "beta", "gamma", "alpha"]
+        query = {"filter": {"entity": "Book"}, "project": ["slug"]}
+        for payload in [query, {**query, "sort": {}}]:
+            assert service.query("library", payload) == [{"slug": slug} for slug in expected]
+        resolved = service.query("library", {**query, "project": ["slug", "author.name"]})
+        assert [row["slug"] for row in resolved] == expected
+        assert all(set(row) == {"slug", "author"} and "name" in row["author"] for row in resolved)
+        default_projection = service.list_entity("library", "Book", {})
+        assert [row["slug"] for row in default_projection] == expected
+        assert all(isinstance(row["author"], dict) for row in default_projection)
+        assert service.query("library", {**query, "offset": 1, "limit": 2}) == [{"slug": "beta"}, {"slug": "gamma"}]
+
+        # An explicit business sort retains the internal tie-breaker, not position.
+        explicitly_sorted = service.query("library", {**query, "sort": {"pages": "asc"}})
+        assert [row["slug"] for row in explicitly_sorted] == ["alpha", "gamma", "delta", "beta"]
+        app = Flask(__name__)
+        register_node_routes(app, service)
+        client = app.test_client()
+        for path in ("/api/v1/nodes/library/query/", "/api/v1/nodes/library/entity/Book/query/"):
+            response = client.post(path, json={"query": {**query, "offset": 1, "limit": 2}})
+            assert response.status_code == 200
+            assert response.get_json() == {"nodes": [{"slug": "beta"}, {"slug": "gamma"}]}
+        collection.update_one({"id": ids["book_beta"]}, {"$set": {"perm.others.r": False}})
+        assert service.query("library", {**query, "offset": 1, "limit": 1}) == [{"slug": "gamma"}]
 
 
 @pytest.mark.integration

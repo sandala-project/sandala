@@ -25,8 +25,8 @@ class NodeRepository:
         collection = self.collection(module)
         collection.create_index("id", name="sandala_id_unique", unique=True)
         collection.create_index(
-            [("entity", 1), ("deleted", 1), ("_id", 1)],
-            name="sandala_entity_deleted_id",
+            [("entity", 1), ("deleted", 1), ("position", 1), ("_id", 1)],
+            name="sandala_entity_deleted_position_id",
         )
         collection.create_index(
             [("parent", 1), ("deleted", 1), ("position", 1), ("_id", 1)],

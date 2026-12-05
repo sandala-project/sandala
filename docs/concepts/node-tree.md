@@ -72,6 +72,8 @@ The [position operation](../reference/rest-api/nodes.md#patch-node-position)
 places a node before or after another sibling, or at either end of the group,
 without moving it to a different parent. It requires write permission on the
 reordered node only. Ordinary PATCH requests cannot assign a position key.
+Collection reads use this order by default; an explicit sort can choose a
+different order without changing stored positions.
 
 ## Soft deletion
 

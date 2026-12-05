@@ -40,6 +40,8 @@ def test_position_patch_gap_rebalance_and_duplicate_keys(positions, key, anchor,
         assert result["updated_count"] == 1
         assert events == [("before_position_patch", ids[3]), ("after_position_patch", ids[3])]
         assert [doc["id"] for doc in repo.find_sibling_positions("library", None)] == [ids[i] for i in order]
+        assert service.query("library", {"project": ["id"]}) == [{"id": ids[i]} for i in order]
+        assert [doc["id"] for doc in service.list_entity("library", "Category", {})] == [ids[i] for i in order]
         assert "_id" not in result["node"]
         for doc in repo.collection("library").find({}, {"_id": 0}):
             ignored = {"position", "mdate"} if doc["id"] == ids[3] else {"position"}

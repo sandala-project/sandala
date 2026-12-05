@@ -19,7 +19,8 @@ def test_new_module_node_collection_has_base_indexes():
             for index in indexes
         )
         assert any(
-            index["name"] == "sandala_entity_deleted_id" and index["key"] == {"entity": 1, "deleted": 1, "_id": 1}
+            index["name"] == "sandala_entity_deleted_position_id"
+            and index["key"] == {"entity": 1, "deleted": 1, "position": 1, "_id": 1}
             for index in indexes
         )
         assert any(

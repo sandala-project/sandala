@@ -5,6 +5,7 @@ import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import { CompactOptionMenu } from "../components/CompactOptionMenu";
 import { EmptyState } from "../components/EmptyState";
+import { ApiErrorBanner } from "../components/Form";
 import { Icon } from "../components/Icon";
 import { IconButton } from "../components/IconButton";
 import { OverlayCloseButton } from "../components/OverlayCloseButton";
@@ -16,7 +17,7 @@ import { TopbarPortal } from "../components/TopbarContent";
 import { TreeNav, type TreeNavItem } from "../components/TreeNav";
 import { getEntities, getEntitySchema, getModules, type JsonSchema } from "../features/entities/api";
 import { getEntityDisplayLabel, getModuleDisplayLabel } from "../features/entities/presentation";
-import { getChildNodes, getNode, getRootNodes, type NodeDocument } from "../features/nodes/api";
+import { getChildNodes, getNode, getRootNodes, patchNodePosition, type NodeDocument } from "../features/nodes/api";
 import { NodeDeleteOverlay } from "../features/nodes/NodeDeleteOverlay";
 import { NodesTableScene } from "../features/nodes/NodesTableScene";
 import { createInitialNodeDraft } from "../features/nodes/nodeCreate";
@@ -42,6 +43,7 @@ type BranchState = {
   error: string | null;
   isLoaded: boolean;
   isLoading: boolean;
+  loadedRequestVersion?: number;
   nodeIds: string[];
 };
 
@@ -82,6 +84,13 @@ export function NodesPage({ mode }: { mode: "table" | "tree" }) {
   const [savedSelectedNode, setSavedSelectedNode] = useState<NodeDocument | null>(null);
   const [branchStates, setBranchStates] = useState<Record<string, BranchState>>({});
   const [nodesByKey, setNodesByKey] = useState<Record<string, NodeDocument>>({});
+  const [isReordering, setIsReordering] = useState(false);
+  const [reorderError, setReorderError] = useState<{
+    message: string;
+    error?: ApiError;
+    refresh?: { branchKey: string; requestVersion: number };
+  } | null>(null);
+  const reorderRequestRef = useRef<object | null>(null);
   const selectedModule = params.module ?? "";
   const selectedNodeId = mode === "tree" ? params.nodeId ?? null : null;
   const branchStatesRef = useRef<Record<string, BranchState>>({});
@@ -125,15 +134,31 @@ export function NodesPage({ mode }: { mode: "table" | "tree" }) {
   }, [branchStates]);
 
   useEffect(() => {
+    if (reorderError?.refresh === undefined) return;
+    const branch = branchStates[reorderError.refresh.branchKey];
+    if (
+      branch?.isLoaded && !branch.isLoading && branch.error === null
+      && branch.loadedRequestVersion !== undefined
+      && branch.loadedRequestVersion >= reorderError.refresh.requestVersion
+    ) {
+      setReorderError((current) => current === reorderError ? null : current);
+    }
+  }, [branchStates, reorderError]);
+
+  useEffect(() => {
     nodesByKeyRef.current = nodesByKey;
   }, [nodesByKey]);
 
   useEffect(() => () => {
+    reorderRequestRef.current = null;
     Object.values(branchAbortControllersRef.current).forEach((controller) => controller.abort());
   }, []);
 
   useEffect(() => {
     selectedModuleRef.current = selectedModule;
+    reorderRequestRef.current = null;
+    setIsReordering(false);
+    setReorderError(null);
   }, [selectedModule]);
 
   useEffect(() => {
@@ -443,6 +468,70 @@ export function NodesPage({ mode }: { mode: "table" | "tree" }) {
     })();
   }, [mode, selectedModule, selectedNode, selectedNodeId, t]);
 
+  async function reorderNode(sourceId: string, targetId: string, position: "before" | "after") {
+    if (reorderRequestRef.current !== null || sourceId === targetId) return;
+    const moduleName = selectedModule;
+    const source = nodesByKeyRef.current[makeNodeKey(moduleName, sourceId)];
+    const target = nodesByKeyRef.current[makeNodeKey(moduleName, targetId)];
+    if (!source || !target || (source.parent ?? null) !== (target.parent ?? null) || !canWriteNodeDocument(source, auth.user)) return;
+
+    const parentId = source.parent ?? null;
+    const branchKey = makeBranchKey(moduleName, parentId);
+    const request = {};
+    reorderRequestRef.current = request;
+    setIsReordering(true);
+    setReorderError(null);
+    setCreateMenuState(null);
+    try {
+      await patchNodePosition({
+        moduleName,
+        nodeId: sourceId,
+        position: position === "before" ? { before: targetId } : { after: targetId },
+      });
+      if (reorderRequestRef.current !== request) return;
+
+      // A collapsed branch owns no snapshot; its next expansion will load fresh data.
+      if (branchStatesRef.current[branchKey] !== undefined) {
+        const result = await ensureBranchLoaded({
+          branchAbortControllersRef,
+          branchRequestVersionsRef,
+          branchStatesRef,
+          force: true,
+          moduleName,
+          nodesByKeyRef,
+          parentId,
+          preserveSnapshot: true,
+          selectedModuleRef,
+          setBranchStates,
+          setExpandedNodeIds,
+          setNodesByKey,
+          t,
+        });
+        if (reorderRequestRef.current === request && result.status === "failed") {
+          setReorderError({
+            message: t("pages.nodes.tree.reorderRefreshError"),
+            refresh: {
+              branchKey,
+              requestVersion: branchRequestVersionsRef.current[branchKey]!,
+            },
+          });
+        }
+      }
+    } catch (error) {
+      if (reorderRequestRef.current === request) {
+        setReorderError({
+          error: error instanceof ApiError ? error : undefined,
+          message: error instanceof ApiError ? localizeApiError(error, t) : t("pages.nodes.tree.reorderError"),
+        });
+      }
+    } finally {
+      if (reorderRequestRef.current === request) {
+        reorderRequestRef.current = null;
+        setIsReordering(false);
+      }
+    }
+  }
+
   const treeItems = selectedModule.length > 0
     && mode === "tree"
     ? buildTreeItems({
@@ -701,6 +790,11 @@ export function NodesPage({ mode }: { mode: "table" | "tree" }) {
               </div>
             }
           >
+            {reorderError ? (
+              <div className="nodes-tree-reorder-error">
+                <ApiErrorBanner error={reorderError.error} message={reorderError.message} />
+              </div>
+            ) : null}
             {modulesQuery.isPending ? (
               <div className="list-loading">
                 <Spinner />
@@ -722,7 +816,15 @@ export function NodesPage({ mode }: { mode: "table" | "tree" }) {
                 title={t("pages.nodes.empty.tree.title")}
               />
             ) : (
-              <TreeNav items={treeItems} />
+              <TreeNav
+                items={treeItems}
+                key={selectedModule}
+                reorder={{
+                  disabled: isReordering,
+                  label: t("pages.nodes.tree.reorder"),
+                  onReorder: (sourceId, targetId, position) => { void reorderNode(sourceId, targetId, position); },
+                }}
+              />
             )}
           </Card>
 
@@ -1025,7 +1127,9 @@ function buildNodeTreeItem(
   return {
     children,
     hasChildren,
-    id: `node:${args.moduleName}:${nodeId}`,
+    id: nodeId,
+    canReorder: nodeId.length > 0 && canWriteNodeDocument(node, args.user),
+    reorderGroup: makeBranchKey(args.moduleName, node.parent ?? null),
     isActive: args.selectedNodeId === nodeId,
     isExpanded: hasChildren && args.expandedNodeIds.includes(nodeId),
     isLoading: branchState.isLoading,
@@ -1093,6 +1197,7 @@ async function ensureBranchLoaded(args: {
   branchRequestVersionsRef: RefObject<Record<string, number>>;
   branchStatesRef: RefObject<Record<string, BranchState>>;
   force?: boolean;
+  preserveSnapshot?: boolean;
   moduleName: string;
   nodesByKeyRef: RefObject<Record<string, NodeDocument>>;
   parentId: string | null;
@@ -1122,7 +1227,7 @@ async function ensureBranchLoaded(args: {
     ...current,
     [branchKey]: {
       error: null,
-      isLoaded: false,
+      isLoaded: args.preserveSnapshot === true && currentState?.isLoaded === true,
       isLoading: true,
       nodeIds: current[branchKey]?.nodeIds ?? [],
     },
@@ -1176,6 +1281,7 @@ async function ensureBranchLoaded(args: {
         error: null,
         isLoaded: true,
         isLoading: false,
+        loadedRequestVersion: requestVersion,
         nodeIds,
       },
     }));
@@ -1199,7 +1305,7 @@ async function ensureBranchLoaded(args: {
       ...current,
       [branchKey]: {
         error: message,
-        isLoaded: false,
+        isLoaded: args.preserveSnapshot === true && currentState?.isLoaded === true,
         isLoading: false,
         nodeIds: current[branchKey]?.nodeIds ?? [],
       },

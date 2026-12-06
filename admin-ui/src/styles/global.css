@@ -2723,9 +2723,17 @@ video.node-table-thumb {
 .tree-nav {
   display: grid;
   gap: 2px;
+  overflow-anchor: none;
+}
+
+.nodes-tree-reorder-error {
+  position: sticky;
+  top: 0;
+  z-index: 2;
 }
 
 .tree-nav-node {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: start;
@@ -2807,6 +2815,51 @@ video.node-table-thumb {
 .tree-nav-action:hover {
   background: color-mix(in srgb, var(--panel-muted) 88%, transparent);
   color: var(--text);
+}
+
+.tree-nav-reorder-handle {
+  cursor: grab;
+  opacity: 0;
+}
+
+.tree-nav-item:hover + .tree-nav-actions > .tree-nav-reorder-handle,
+.tree-nav-actions:hover > .tree-nav-reorder-handle,
+.tree-nav-reorder-handle.is-visible,
+.tree-nav-reorder-handle:focus-visible {
+  opacity: 1;
+}
+
+.tree-nav-reorder-handle:active {
+  cursor: grabbing;
+}
+
+.tree-nav-reorder-handle:disabled {
+  cursor: wait;
+}
+
+.tree-nav-node.is-dragging > .tree-nav-item,
+.tree-nav-node.is-dragging > .tree-nav-children {
+  opacity: 0.45;
+}
+
+.tree-nav-node.is-drop-before::before,
+.tree-nav-node.is-drop-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.tree-nav-node.is-drop-before::before {
+  top: -2px;
+}
+
+.tree-nav-node.is-drop-after::after {
+  bottom: -2px;
 }
 
 .ui-button-danger {

@@ -856,17 +856,15 @@ function validateAccessTreeNode(
 }
 
 function getChildSchemas(schema: JsonSchema) {
-  if (schema.type === "object") {
+  const semanticType = getMeta(schema)?.["semantic-type"];
+
+  if (semanticType === "Object") {
     const properties = isRecord(schema.properties) ? schema.properties : {};
     return Object.values(properties) as JsonSchema[];
   }
 
-  if (schema.type === "array" && schema.items !== undefined) {
-    const itemsSchema = unwrapNullable(schema.items).schema;
-    if (itemsSchema.type === "object") {
-      const properties = isRecord(itemsSchema.properties) ? itemsSchema.properties : {};
-      return Object.values(properties) as JsonSchema[];
-    }
+  if (semanticType === "Array" && schema.items !== undefined) {
+    return [schema.items];
   }
 
   return [];

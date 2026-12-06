@@ -28,6 +28,13 @@ released are collected under `Unreleased`.
   until upgraded; fresh installations initialize the current revision
   automatically.
 
+### Fixed
+
+- Allow restrictive visibility and write modes for `Image`, `Video`, and `File`
+  in the entity schema editor, including nullable fields and array items.
+  Built-in descriptor properties are no longer treated as fields with their
+  own access modes. ([#7](https://github.com/sandala-project/sandala/issues/7))
+
 ### Upgrade notes
 
 Existing installations require a migration before starting the updated

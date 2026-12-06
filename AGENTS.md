@@ -36,6 +36,8 @@ Guides when an explanation or worked example is affected too.
 
 - Change code, relevant tests, and documentation together when a public
   contract or observable behavior changes.
+- Record notable user-facing changes and version-specific upgrade instructions
+  in the root `CHANGELOG.md` under `Unreleased`.
 - Prefer established project patterns over new abstractions or helper modules
   that introduce a parallel way of doing the same work. Keep dependencies small;
   add one only for a substantial architectural or UX reason.

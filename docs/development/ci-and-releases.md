@@ -14,7 +14,7 @@ publish releases and documentation. Their definitions are in
 | **Documentation build** | Documentation, Zensical configuration, or documentation-workflow changes on `main` or in a pull request; manual runs and calls from Release build. | A clean, strict Zensical build saved as the `documentation-site` artifact; eligible runs on `main` also deploy to GitHub Pages. |
 
 Automatic CI runs are skipped when all changed files are under `docs/` or are
-`zensical.toml`, `README.md`, or `AGENTS.md`. Changes to dependencies, tests,
+`zensical.toml`, `README.md`, `AGENTS.md`, or `CHANGELOG.md`. Changes to dependencies, tests,
 build scripts, Docker configuration, or workflows still trigger CI. These path
 exclusions do not apply to manual runs or calls from Release build. The
 documentation workflow has its own triggers; README-only and AGENTS-only
@@ -35,7 +35,19 @@ each other's publication result. Manual Release build runs perform checks
 only: they never publish Python packages or Docker images, even when a tag is
 selected.
 
-The workflows do not create GitHub Releases.
+## Changelog and GitHub Releases
+
+The root [CHANGELOG.md](https://github.com/sandala-project/sandala/blob/main/CHANGELOG.md)
+is the source for release history. Add notable user-facing changes and
+version-specific upgrade instructions under `Unreleased` as changes are merged.
+When preparing a release, give that section the release version and date,
+then start a new `Unreleased` section.
+
+GitHub Releases are created manually for the corresponding release tags,
+using the version's changelog entry as the basis for their descriptions.
+Include links to documentation and distributions as appropriate. The workflows
+publish packages and images but do not create GitHub Releases or copy release
+notes automatically.
 
 ## Python package publication
 

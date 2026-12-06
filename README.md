@@ -47,6 +47,8 @@ approaches in the same model — with schemas that keep your data structured.
 
 The [full documentation](https://sandala-project.github.io/sandala/) covers data modelling, API usage,
 deployment, Python integration, and Sandala's internals.
+See the [changelog](https://github.com/sandala-project/sandala/blob/main/CHANGELOG.md)
+for release history and version-specific upgrade notes.
 
 ## AI assistance
 

@@ -44,3 +44,6 @@ approaches in the same model — with schemas that keep your data structured.
   semantic types, configuration, and the Python API.
 - [Development](development/architecture.md) — explore the architecture,
   implementation boundaries, testing practices, and release automation.
+
+See the [changelog](https://github.com/sandala-project/sandala/blob/main/CHANGELOG.md)
+for release history and version-specific upgrade notes.

@@ -8,12 +8,14 @@ on:
       - zensical.toml
       - README.md
       - AGENTS.md
+      - CHANGELOG.md
   pull_request:
     paths-ignore:
       - docs/**
       - zensical.toml
       - README.md
       - AGENTS.md
+      - CHANGELOG.md
   workflow_dispatch:
   workflow_call:
     inputs:

@@ -5,6 +5,8 @@ released are collected under `Unreleased`.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-06
+
 ### Added
 
 - System-managed sibling ordering through the `position` field and
@@ -66,5 +68,6 @@ for Python and Docker procedures, backups, and interruption recovery.
 - Initial public release of Sandala, a MongoDB-based headless CMS with a
   schema-driven REST API and bundled admin UI.
 
-[Unreleased]: https://github.com/sandala-project/sandala/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/sandala-project/sandala/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/sandala-project/sandala/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/sandala-project/sandala/releases/tag/v0.1.0

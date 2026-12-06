@@ -5,6 +5,9 @@ package directly or working from a source checkout; it is not required on the
 host that runs the Docker image. The packaged application includes a production
 build of the Sandala admin UI.
 
+For an existing installation, follow [Upgrading](upgrading.md) before starting
+a newly installed version against its database.
+
 In the Python examples, `python` refers to Python 3.11 or later. Using an
 activated virtual environment is recommended to keep dependencies isolated.
 

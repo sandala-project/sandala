@@ -33,6 +33,12 @@ connects to MongoDB. It creates the required database indexes, installs the
 built-in users-and-groups hooks, and ensures that the `users` module, default
 group, and root user exist.
 
+Before those initialization writes, it checks the installation's migration
+revision. Incompatible or incomplete state raises `MigrationError` from
+`sandala.migrations`; run the explicit [upgrade procedure](../getting-started/upgrading.md)
+before constructing the container. Fresh installations initialize the current
+revision automatically.
+
 Build one container when the application process starts and reuse its services
 for that process's requests and background work. Do not put secrets in the
 Python configuration dictionary or source code. When connecting to an empty

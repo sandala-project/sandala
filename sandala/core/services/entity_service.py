@@ -6,7 +6,7 @@ from typing import Any
 from jsonschema import Draft7Validator, FormatChecker
 
 from sandala.core.access import actor_has_role_at_least
-from sandala.core.errors import AuthorizationError, ConflictError, DocumentValidationError, NotFoundError, ValidationError
+from sandala.core.errors import AuthorizationError, ConflictError, DocumentValidationError, NotFoundError, ParameterInvalidError, ValidationError
 from sandala.core.query.schema_utils import unwrap_nullable
 from sandala.core.users.schemas import (
     GROUP_ENTITY,
@@ -64,6 +64,8 @@ class EntityService:
         actor: dict[str, Any],
     ) -> dict[str, Any]:
         self._require_superuser(actor)
+        if module == "_sandala_migrations":
+            raise ParameterInvalidError("Module name '_sandala_migrations' is reserved for installation metadata")
         if self._entity_repo.entity_exists(module, entity):
             raise ConflictError(f"Entity '{entity}' in module '{module}' already exists")
         candidate = deepcopy(schema)

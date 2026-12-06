@@ -62,7 +62,8 @@ duplicating an existing subsystem.
 | `sandala/api/` | Flask app factory, routes, request parsing, cookie handling, HTTP status codes, response wrappers, REST error serialization, and serving the bundled Admin UI. | ACL decisions, schema validation, query semantics, or persistence rules. |
 | `sandala/core/` | Services, domain errors, node ACL and field-mode evaluation, schema and document validation, hooks, asset rules, authentication logic, and query/aggregation-pipeline planning. | Flask request objects, HTTP status codes, response serialization, or direct MongoDB connections. |
 | `sandala/storage/` | MongoDB repositories and local-filesystem or S3-compatible blob operations. | Authorization, JSON Schema interpretation, link rules, hook dispatch, or REST formatting. |
-| `sandala/bootstrap.py` | Configuration resolution, dependency construction, built-in users-module initialization, and returning the service container. | Request handling or endpoint-specific behavior. |
+| `sandala/bootstrap.py` | Configuration resolution, installation-compatibility check, dependency construction, built-in users-module initialization, and returning the service container. | Request handling or endpoint-specific behavior. |
+| `sandala/migrations/` | Installation-revision registry, compatibility decisions, and explicit persistent-state transformations through migration storage. | Ordinary request handling, node authorization, or application hooks. |
 | `sandala/config.py` | Defaults, environment parsing, explicit-configuration precedence, and configuration normalization. | Connecting to MongoDB or changing application state at import time. |
 
 The boundary is behavioral as well as structural. For example, a repository
@@ -74,11 +75,13 @@ only executes the supplied pipeline.
 
 ## Composition and lifecycle
 
-`build_container(config=None)` is the only place that wires Sandala's concrete
-dependencies together. Its construction sequence is intentional:
+`build_container(config=None)` is the application composition root that wires
+Sandala's concrete service dependencies together. Its construction sequence
+is intentional:
 
 1. resolve defaults, environment values, and the explicit configuration;
-2. connect to MongoDB and construct repositories;
+2. connect to MongoDB, check the migration revision before any application
+   writes, and construct repositories;
 3. ensure indexes for the system repositories;
 4. construct security and blob-storage services;
 5. construct the module, entity, node, and asset services;
@@ -126,11 +129,13 @@ or reading a multipart upload. They then delegate the domain operation rather
 than reproducing any item in the list above.
 
 Do not use repositories from an integration to read or modify nodes, schemas,
-or identities. Doing so bypasses service invariants. Two controlled internal
+or identities. Doing so bypasses service invariants. Controlled internal
 paths are deliberately different: users-module bootstrap creates its initial
 metadata and nodes through repositories, and the demo-data seed validates
 generated documents before a bulk repository write for speed. Neither is a
 model for ordinary application writes or a test of the normal node write path.
+Versioned installation migrations are a separate controlled path described in
+[Migrations](migrations.md).
 
 ## Errors and transport
 
@@ -172,7 +177,7 @@ Before merging a backend change, check these architectural questions:
 - Is a REST route only translating transport data and delegating to a service?
 - Does every ordinary application write pass through the appropriate service
   and its validation? Bootstrap and intentionally isolated bulk tools are the
-  documented internal exceptions.
+  documented internal exceptions, along with versioned installation migrations.
 - Is storage code free of policy decisions that belong to a service or query
   planner?
 - Is a new dependency constructed explicitly in `build_container()` rather

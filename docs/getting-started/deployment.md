@@ -5,6 +5,9 @@ This page covers running Sandala beyond local development. Start with
 and a local MongoDB setup. The complete setting list is in
 [Configuration](../reference/configuration.md).
 
+When replacing an existing installation with a new version, follow
+[Upgrading](upgrading.md) before starting its application processes.
+
 A straightforward deployment puts a reverse proxy with HTTPS in front of
 Sandala, keeps MongoDB on a private network, and uses persistent storage for
 assets. The proxy can expose the bundled admin UI, REST API, and asset delivery

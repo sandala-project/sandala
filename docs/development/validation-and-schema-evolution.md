@@ -136,8 +136,10 @@ those checks succeed.
 There is no automatic transformation of nodes during this process. In
 particular, a schema replacement never cleans up old stored properties.
 Ordinary node PATCH also merges provided values into the current document; it
-does not provide a general field-removal operation. A supported migration
-mechanism would need its own explicit lifecycle and documentation.
+does not provide a general field-removal operation. Sandala's [installation
+migrations](migrations.md) convert its managed persistent state between
+revisions; they do not automatically transform arbitrary integration schemas
+or rename user fields.
 
 ## Built-in user and group schemas
 

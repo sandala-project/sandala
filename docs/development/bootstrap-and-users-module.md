@@ -28,9 +28,11 @@ implements password-pattern validation itself.
 
 ## Initial database setup
 
-`build_container()` constructs repositories and services, registers the
-built-in user/group hooks, calls `ensure_users_module()`, and only then
-constructs `AuthService`. Configured integration hook modules are loaded by
+`build_container()` first checks the installation revision as described in
+[Migrations](migrations.md#startup-gate). It then constructs repositories and
+services, registers the built-in user/group hooks, calls
+`ensure_users_module()`, and only then constructs `AuthService`.
+Configured integration hook modules are loaded by
 the Flask app afterwards, not by this initialization function.
 
 For an empty database, the important sequence inside `ensure_users_module()`

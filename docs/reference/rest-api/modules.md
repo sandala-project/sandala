@@ -94,7 +94,7 @@ object:
 
 | Field | Required | Rules |
 | --- | --- | --- |
-| `name` | Yes | Non-empty string. Leading and trailing whitespace is removed before it is stored and compared for uniqueness. |
+| `name` | Yes | Non-empty string. Leading and trailing whitespace is removed before it is stored and compared for uniqueness. `_sandala_migrations` is reserved for installation metadata. |
 | `description` | Yes | String. Leading and trailing whitespace is removed; an empty result is allowed. |
 | `root_perm` | Yes | The exact virtual-root permission object described above. |
 | `root_owner` | No | UUID of a non-deleted `users/user` node. If omitted, Sandala uses the actor's `user_id`. |

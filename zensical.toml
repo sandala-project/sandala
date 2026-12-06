@@ -10,6 +10,7 @@ nav = [
     { "Installation" = "getting-started/installation.md" },
     { "Quickstart" = "getting-started/quickstart.md" },
     { "Deployment" = "getting-started/deployment.md" },
+    { "Upgrading" = "getting-started/upgrading.md" },
   ] },
   { "Concepts" = [
     { "Modules and entities" = "concepts/modules-and-entities.md" },
@@ -56,6 +57,7 @@ nav = [
     { "Link patching" = "development/link-patching.md" },
     { "Node hooks" = "development/node-hooks.md" },
     { "Storage" = "development/storage.md" },
+    { "Migrations" = "development/migrations.md" },
     { "Bootstrap and the users module" = "development/bootstrap-and-users-module.md" },
     { "Frontend architecture" = "development/frontend-architecture.md" },
     { "Testing" = "development/testing.md" },

@@ -73,6 +73,8 @@ class ModuleService:
 
         if not isinstance(name, str) or not name.strip():
             raise ParameterInvalidError("Field 'name' must be a non-empty string")
+        if name.strip() == "_sandala_migrations":
+            raise ParameterInvalidError("Module name '_sandala_migrations' is reserved for installation metadata")
         if not isinstance(description, str):
             raise ParameterInvalidError("Field 'description' must be a string")
         self._validate_root_perm(root_perm)

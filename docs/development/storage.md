@@ -35,6 +35,7 @@ the public `id`, not MongoDB's internal `_id`.
 | `_auth_sessions` | Session hashes, user IDs, expiry bounds, revocation, and timestamps. |
 | `_pat_tokens` | PAT IDs, token hashes, subjects, names, expiry, revocation, creator IDs, and timestamps. |
 | `_assets` | Metadata for uploaded binaries, independent of node documents. |
+| `_sandala_migrations` | Installation revision history, incomplete migration progress, and the migration lock. See [Migrations](migrations.md). |
 
 `IdentityRepository` reads user identities from `users`; it does not maintain
 a separate user table. Node UUIDs and date/date-time values are stored as

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from sandala.config import build_config
+from sandala.migrations import MigrationContext, MigrationRunner
 from sandala.core.security import SecurityService
 from sandala.core.services.asset_service import AssetService
 from sandala.core.services.auth_service import AuthService
@@ -16,6 +17,7 @@ from sandala.storage.mongo.client import create_mongo_database
 from sandala.storage.mongo.entity_repository import EntityRepository
 from sandala.storage.mongo.identity_repository import IdentityRepository
 from sandala.storage.mongo.module_repository import ModuleRepository
+from sandala.storage.mongo.migration_repository import MigrationRepository
 from sandala.storage.mongo.node_repository import NodeRepository
 from sandala.storage.mongo.pat_repository import PatRepository
 from sandala.storage.blob.local_fs import LocalFsBlobStorage
@@ -24,6 +26,11 @@ from sandala.storage.blob.local_fs import LocalFsBlobStorage
 def build_container(config: dict | None = None):
     cfg = build_config(config)
     db = create_mongo_database(cfg)
+    try:
+        MigrationRunner(MigrationContext(cfg, MigrationRepository(db))).ensure_compatible()
+    except Exception:
+        db.client.close()
+        raise
     module_repo = ModuleRepository(db)
     entity_repo = EntityRepository(db)
     node_repo = NodeRepository(db)

@@ -26,6 +26,7 @@ Guides when an explanation or worked example is affected too.
 | Write and query hooks | [Node hooks reference](docs/reference/node-hooks.md), [Writing hooks](docs/guides/writing-hooks.md), and [Node hooks internals](docs/development/node-hooks.md). |
 | Users, groups, authentication, sessions, and PATs | [Users and groups](docs/reference/rest-api/users-and-groups.md), [Authentication](docs/reference/rest-api/authentication.md), and [Bootstrap and the users module](docs/development/bootstrap-and-users-module.md). |
 | Assets, repositories, indexes, and blob backends | [Assets](docs/reference/rest-api/assets.md) and [Storage](docs/development/storage.md). |
+| Installation revisions and release migrations | [Upgrading](docs/getting-started/upgrading.md) and [Migrations](docs/development/migrations.md). |
 | Direct Python use and application composition | [Python API](docs/reference/python-api.md) and [Embedding Sandala](docs/guides/embedding-sandala.md). |
 | Configuration, packaging, and deployment | [Configuration](docs/reference/configuration.md), [Installation](docs/getting-started/installation.md), and [Deployment](docs/getting-started/deployment.md). |
 | CI, release automation, and documentation publication | [CI and releases](docs/development/ci-and-releases.md) and [Testing](docs/development/testing.md). |
@@ -38,6 +39,9 @@ Guides when an explanation or worked example is affected too.
 - Prefer established project patterns over new abstractions or helper modules
   that introduce a parallel way of doing the same work. Keep dependencies small;
   add one only for a substantial architectural or UX reason.
+- Published migration modules and their registry order are immutable. Add a new
+  migration for subsequent changes; keep storage helpers used by older steps
+  backward compatible, and test interruption recovery without application hooks.
 - For users/auth changes, inspect user and group hooks, bootstrap schemas and
   initialization, authentication services, and related documentation together.
 - For query changes, preserve the query-builder invariants and verify the

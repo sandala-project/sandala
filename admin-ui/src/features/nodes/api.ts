@@ -16,6 +16,7 @@ export type NodeDocument = {
   owner?: NodeReference;
   parent?: string | null;
   perm?: unknown;
+  position?: number;
   [key: string]: unknown;
 };
 
@@ -144,6 +145,17 @@ export function patchNodeAcl(args: {
   return apiClient.patch<NodeAclPatchResponse>(
     `/nodes/${encodeURIComponent(args.moduleName)}/${encodeURIComponent(args.nodeId)}/acl/`,
     { node: args.node, recursive: args.recursive },
+  );
+}
+
+export function patchNodePosition(args: {
+  moduleName: string;
+  nodeId: string;
+  position: { before: string | null } | { after: string | null };
+}) {
+  return apiClient.patch<{ node: NodeDocument; updated_count: number }>(
+    `/nodes/${encodeURIComponent(args.moduleName)}/${encodeURIComponent(args.nodeId)}/position/`,
+    { position: args.position },
   );
 }
 

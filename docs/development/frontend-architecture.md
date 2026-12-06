@@ -59,7 +59,8 @@ Preserve these refresh and lifetime rules:
 - A tree branch loads children on expansion. Collapsing it discards loaded
   descendants and their branch states; expanding it again fetches fresh data.
   A successful response replaces the branch rather than merging in old nodes
-  absent from that response.
+  absent from that response. Reordering siblings refreshes only their parent
+  branch, retaining the visible snapshot, expansion, scroll, and editor draft.
 - Table pages belong only to the active table. After an existing node changes,
   replace its row immediately with the mutation response, then refetch all
   loaded pages. Keep the visible table, page set, and scroll position during

@@ -27,7 +27,8 @@ Choose a module and switch Nodes to **Tree**. Expand branches as needed, then
 select a node to load its complete form in the editor pane. The pane can edit
 writable fields, choose a compatible parent, and open ACL controls where the
 actor has permission. Create a root node from the hierarchy header, or create
-a compatible child from a selected node.
+a compatible child from a selected node. Drag a node's handle to reorder it
+within the same parent; the new order is saved automatically.
 
 The label in the hierarchy comes from the entity's `x-ui.labels.tree` template.
 If it has no template, the UI falls back through `name`, `title`, `caption`,

@@ -5,6 +5,7 @@ const SYSTEM_FIELD_NAMES = new Set([
   "id",
   "entity",
   "parent",
+  "position",
   "owner",
   "group",
   "perm",
